@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SmartFootballDb version="1" league="Premier League">
+  <Teams>
+    <Team id="1" badgeCode="3" name="Arsenal" shortName="ARS" leaguePos="1" />
+    <Team id="2" badgeCode="14" name="Liverpool" shortName="LIV" leaguePos="2" />
+    <Team id="3" badgeCode="43" name="Man City" shortName="MCI" leaguePos="3" />
+    <Team id="4" badgeCode="8" name="Chelsea" shortName="CHE" leaguePos="4" />
+    <Team id="5" badgeCode="7" name="Aston Villa" shortName="AVL" leaguePos="5" />
+    <Team id="6" badgeCode="4" name="Newcastle" shortName="NEW" leaguePos="6" />
+    <Team id="7" badgeCode="6" name="Spurs" shortName="TOT" leaguePos="7" />
+    <Team id="8" badgeCode="1" name="Man Utd" shortName="MUN" leaguePos="8" />
+  </Teams>
+  <Players>
+    <Player id="1" photoCode="154561" name="Raya" teamId="1" position="GK" rating="7.44" marketValueM="40.0" goals="0" assists="0" favorite="false" />
+    <Player id="2" photoCode="226597" name="Gabriel" teamId="1" position="DEF" rating="8.15" marketValueM="75.0" goals="1" assists="0" favorite="true" />
+    <Player id="3" photoCode="223340" name="Saka" teamId="1" position="MID" rating="7.85" marketValueM="150.0" goals="5" assists="4" favorite="true" />
+    <Player id="4" photoCode="118748" name="Salah" teamId="2" position="MID" rating="8.12" marketValueM="55.0" goals="8" assists="6" favorite="true" />
+    <Player id="5" photoCode="97032" name="Van Dijk" teamId="2" position="DEF" rating="7.68" marketValueM="28.0" goals="1" assists="0" favorite="false" />
+    <Player id="6" photoCode="116535" name="Alisson" teamId="2" position="GK" rating="7.35" marketValueM="25.0" goals="0" assists="0" favorite="false" />
+    <Player id="7" photoCode="223094" name="Haaland" teamId="3" position="FWD" rating="8.25" marketValueM="200.0" goals="9" assists="1" favorite="true" />
+    <Player id="8" photoCode="209244" name="Foden" teamId="3" position="MID" rating="7.48" marketValueM="140.0" goals="3" assists="2" favorite="false" />
+    <Player id="9" photoCode="244851" name="Palmer" teamId="4" position="MID" rating="7.92" marketValueM="130.0" goals="7" assists="5" favorite="false" />
+    <Player id="10" photoCode="244723" name="Caicedo" teamId="4" position="MID" rating="7.41" marketValueM="80.0" goals="1" assists="2" favorite="false" />
+    <Player id="11" photoCode="178301" name="Watkins" teamId="5" position="FWD" rating="7.52" marketValueM="55.0" goals="6" assists="3" favorite="false" />
+    <Player id="12" photoCode="219168" name="Isak" teamId="6" position="FWD" rating="8.04" marketValueM="100.0" goals="7" assists="2" favorite="false" />
+    <Player id="13" photoCode="85971" name="Son" teamId="7" position="MID" rating="7.61" marketValueM="38.0" goals="4" assists="4" favorite="false" />
+    <Player id="14" photoCode="141746" name="Bruno Fernandes" teamId="8" position="MID" rating="7.78" marketValueM="55.0" goals="4" assists="3" favorite="false" />
+  </Players>
+</SmartFootballDb>
