@@ -32,14 +32,17 @@ public:
 private:
     void applyFilters();
     void resetFilters();
+    void submitCommand();
     void sortByColumn(int column);
-    void fillTable(const std::vector<Player>& players);
+    void updateSortIndicator();
+    void fillTable();
 
     ScoutController m_scout;
     std::map<unsigned int, QString> m_teamNames;
     int m_totalPlayers = 0;
 
     QLineEdit* m_search = nullptr;
+    QLineEdit* m_commandInput = nullptr;
     QComboBox* m_teamBox = nullptr;
     QComboBox* m_positionBox = nullptr;
     QComboBox* m_sortFieldBox = nullptr;

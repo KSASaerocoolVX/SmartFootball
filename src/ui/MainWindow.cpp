@@ -1,13 +1,16 @@
 #include "ui/MainWindow.h"
 
+#include "io/DatabaseManager.h"
 #include "ui/DemoData.h"
 #include "ui/LeaguePage.h"
 #include "ui/ScoutingPage.h"
 
 #include <QButtonGroup>
+#include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -83,9 +86,11 @@ void MainWindow::setupUi() {
 
     m_pages = new QStackedWidget(central);
 
-    // Пока нет LeagueRepository, берём демо-данные.
-    const std::vector<Team> teams = DemoData::teams();
-    const std::vector<Player> players = DemoData::players();
+    const QString databasePath = DatabaseManager::resolveDefaultDatabasePath();
+    QString loadError;
+    const bool databaseLoaded = DatabaseManager::loadFromFile(databasePath, m_repository, &loadError);
+    const auto teams = databaseLoaded ? m_repository.teams() : DemoData::teams();
+    const auto players = databaseLoaded ? m_repository.players() : DemoData::players();
 
     auto* leaguePage = new LeaguePage(teams, players, m_pages);
     m_scoutingPage = new ScoutingPage(teams, players, m_pages);
@@ -142,7 +147,7 @@ void MainWindow::setupUi() {
     topHBox->setContentsMargins(18, 8, 18, 8);
     auto* headerTitle = new QLabel("SmartFootball", topBar);
     headerTitle->setObjectName("headerTitle");
-    auto* weekBadge = new QLabel("Week 2 Prototype", topBar);
+    auto* weekBadge = new QLabel("Week 3 Prototype", topBar);
     weekBadge->setObjectName("weekBadge");
     topHBox->addWidget(headerTitle);
     topHBox->addStretch(1);
@@ -150,16 +155,25 @@ void MainWindow::setupUi() {
 
     auto* statusBar = new QFrame(central);
     statusBar->setObjectName("footerBar");
-    statusBar->setFixedHeight(26);
     auto* statusHBox = new QHBoxLayout(statusBar);
-    statusHBox->setContentsMargins(16, 0, 16, 0);
-    auto* statusLbl = new QLabel(QString("Демо-данные: %1 клубов, %2 игроков")
-                                     .arg(static_cast<int>(teams.size()))
-                                     .arg(static_cast<int>(players.size())),
-                                 statusBar);
+    statusHBox->setContentsMargins(16, 4, 16, 4);
+    const QString databaseStatus = databaseLoaded
+        ? QStringLiteral("XML-база загружена")
+        : QStringLiteral("Не удалось загрузить XML. Показаны демо-данные");
+    auto* statusLbl = new QLabel(QStringLiteral("%1 · Клубов %2 · Игроков %3")
+                                    .arg(databaseStatus)
+                                    .arg(static_cast<int>(teams.size()))
+                                    .arg(static_cast<int>(players.size())), statusBar);
     statusLbl->setObjectName("footerText");
+    statusLbl->setToolTip(databaseLoaded ? databasePath : loadError);
     statusHBox->addWidget(statusLbl);
     statusHBox->addStretch(1);
+    if (databaseLoaded) {
+        auto* saveButton = new QPushButton(QStringLiteral("Сохранить XML…"), statusBar);
+        saveButton->setObjectName("secondaryButton");
+        connect(saveButton, &QPushButton::clicked, this, &MainWindow::saveDatabase);
+        statusHBox->addWidget(saveButton);
+    }
 
     mainCol->addWidget(topBar);
     mainCol->addWidget(m_pages, 1);
@@ -168,6 +182,21 @@ void MainWindow::setupUi() {
     outerHBox->addWidget(rail);
     outerHBox->addLayout(mainCol, 1);
     setCentralWidget(central);
+}
+
+void MainWindow::saveDatabase() {
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Сохранить базу лиги"),
+                                                     QStringLiteral("league-copy.xml"),
+                                                     QStringLiteral("Файлы XML (*.xml)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!DatabaseManager::saveToFile(path, m_repository, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Ошибка сохранения XML"), error);
+        return;
+    }
+    QMessageBox::information(this, QStringLiteral("База лиги"), QStringLiteral("База сохранена."));
 }
 
 void MainWindow::openPage(int index) {

@@ -2,7 +2,7 @@ name: Build SmartFootball (Windows)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/week3-comparison-parser-tests ]
   pull_request:
     branches: [ main ]
 
@@ -20,9 +20,13 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_mingw81'
+          tools: 'tools_mingw,qt.tools.win64_mingw810'
 
       - name: Configure
-        run: cmake -S . -B build -G "MinGW Makefiles"
+        run: cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 
       - name: Build
         run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error

@@ -28,11 +28,33 @@
 Подробнее по этапам (Недели 1–4): [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md)
 Схема классов архитектуры: [docs/CLASS_DIAGRAM.md](docs/CLASS_DIAGRAM.md)
 
-## Сборка и запуск каркаса Qt5 (Windows / MinGW Qt 5.15.2)
+## Неделя 3 — команды Scouting, сравнение и XML
+
+На странице Scouting введите команду в поле над таблицей и нажмите Enter.
+
+| Команда | Пример | Действие |
+| --- | --- | --- |
+| `find` | `find "Van Dijk"` | Найти игрока по полному имени или его части без учёта регистра. Имя из нескольких слов можно вводить в двойных кавычках или без них |
+| `filter` | `filter team=1 position=MID` | Отобрать игроков по положительному ID клуба, позиции (`GK`, `DEF`, `MID`, `FWD`) или обоим критериям |
+| `sort` | `sort field=rating order=desc` | Отсортировать текущую выборку по `name`, `rating`, `marketValue`, `goals` или `assists`. Укажите направление `asc` или `desc` |
+| `reset` | `reset` | Вернуть весь список в исходном порядке |
+
+Текстовые `find` и `filter` каждый раз начинают отбор с полного списка. Графические поля позволяют комбинировать поиск, фильтры и сортировку. При синтаксической ошибке приложение показывает сообщение под таблицей и сохраняет текущую выборку.
+
+`CommandParser` разбирает запрос на токены и проверяет его до выполнения. В паттерне Command каждая операция реализует интерфейс `ICommand`. Контроллер передаёт список объектам `FindCommand`, `FilterCommand` и `SortCommand` и возвращает результат таблице.
+
+При запуске `DatabaseManager` читает `data/league.xml`. Приложение ищет файл рядом с исполняемым файлом, в рабочей папке и их родительских папках. Если загрузка не удалась, в окне появятся демо-данные и сообщение. После успешной загрузки кнопка «Сохранить XML…» записывает полную базу в выбранный файл.
+
+`ScoutController::comparePlayers` принимает два ID и возвращает данные игроков и разницы по рейтингу, стоимости, голам, ассистам и вкладу «голы + ассисты». Описание подключения к странице Compare приведено в [документации API](docs/COMPARISON_API.md). Проверочные сценарии собраны в [WEEK3_CHECKS.md](docs/WEEK3_CHECKS.md).
+
+## Сборка и запуск (Windows / MinGW Qt 5.15.2)
 
 ```powershell
 $env:PATH = "C:\Qt\5.15.2\mingw81_64\bin;C:\Qt\Tools\mingw810_64\bin;$env:PATH"
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/mingw81_64" -DCMAKE_CXX_COMPILER="C:/Qt/Tools/mingw810_64/bin/g++.exe"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="C:/Qt/5.15.2/mingw81_64" -DCMAKE_CXX_COMPILER="C:/Qt/Tools/mingw810_64/bin/g++.exe"
 cmake --build build
+ctest --test-dir build --output-on-failure --no-tests=error
 .\build\smartfootball.exe
 ```
+
+Четыре набора `Qt5::Test` проверяют парсер, контроллер и команды, сравнение игроков, загрузку и сохранение XML. CTest регистрирует каждый набор как отдельный тест. Для сборки только приложения укажите `-DBUILD_TESTING=OFF` при конфигурации.
