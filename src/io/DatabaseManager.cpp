@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <limits>
@@ -109,7 +110,7 @@ QString DatabaseManager::resolveDefaultDatabasePath() {
 }
 
 bool DatabaseManager::saveToFile(const QString& filePath, const LeagueRepository& repo, QString* errorMsg) {
-    QFile file(filePath);
+    QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (errorMsg) {
             *errorMsg = QString("Не удалось открыть файл для записи: %1").arg(file.errorString());
@@ -145,8 +146,8 @@ bool DatabaseManager::saveToFile(const QString& filePath, const LeagueRepository
         writer.writeAttribute("name", p.name);
         writer.writeAttribute("teamId", QString::number(p.teamId));
         writer.writeAttribute("position", p.position);
-        writer.writeAttribute("rating", QString::number(p.rating, 'f', 2));
-        writer.writeAttribute("marketValueM", QString::number(p.marketValueM, 'f', 1));
+        writer.writeAttribute("rating", QString::number(p.rating, 'g', std::numeric_limits<double>::max_digits10));
+        writer.writeAttribute("marketValueM", QString::number(p.marketValueM, 'g', std::numeric_limits<double>::max_digits10));
         writer.writeAttribute("goals", QString::number(p.goals));
         writer.writeAttribute("assists", QString::number(p.assists));
         writer.writeAttribute("favorite", p.isFavorite ? "true" : "false");
@@ -156,7 +157,7 @@ bool DatabaseManager::saveToFile(const QString& filePath, const LeagueRepository
     writer.writeEndElement();
     writer.writeEndDocument();
 
-    if (file.error() != QFile::NoError) {
+    if (writer.hasError() || !file.commit()) {
         if (errorMsg) {
             *errorMsg = QString("Ошибка записи файла: %1").arg(file.errorString());
         }
@@ -288,6 +289,9 @@ bool DatabaseManager::loadFromFile(const QString& filePath, LeagueRepository& ou
         return false;
     }
 
+    if (!outRepo.setData(std::move(teams), std::move(players), errorMsg)) {
+        return false;
+    }
     outRepo.setLeagueName(leagueName);
-    return outRepo.setData(std::move(teams), std::move(players), errorMsg);
+    return true;
 }

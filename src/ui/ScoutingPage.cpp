@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <optional>
@@ -111,6 +112,7 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     m_sortFieldBox->addItem("Голы", static_cast<int>(SortField::Goals));
     m_sortFieldBox->addItem("Ассисты", static_cast<int>(SortField::Assists));
     m_sortFieldBox->addItem("Имя", static_cast<int>(SortField::Name));
+    m_sortFieldBox->addItem("Исходный порядок");
 
     m_sortOrderBox = new QComboBox(card);
     m_sortOrderBox->addItem("По убыванию", static_cast<int>(SortOrder::Descending));
@@ -130,6 +132,12 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     sortRow->addStretch(1);
     sortRow->addWidget(resetButton);
 
+    m_commandInput = new QLineEdit(card);
+    m_commandInput->setObjectName("scoutingCommandInput");
+    m_commandInput->setAccessibleName("Текстовая команда Scouting");
+    m_commandInput->setPlaceholderText("Команда, например find \"Van Dijk\" — нажмите Enter");
+    m_commandInput->setToolTip("find имя · filter team=1 position=MID · sort field=rating order=desc · reset");
+
     // --- Таблица игроков ---
     m_table = new QTableWidget(0, 8, card);
     m_table->setHorizontalHeaderLabels(
@@ -147,11 +155,14 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
 
     m_countLabel = new QLabel(card);
     m_countLabel->setObjectName("pageBody");
+    m_countLabel->setTextFormat(Qt::PlainText);
+    m_countLabel->setWordWrap(true);
 
     cardLayout->addWidget(title);
     cardLayout->addWidget(hint);
     cardLayout->addLayout(filterRow);
     cardLayout->addLayout(sortRow);
+    cardLayout->addWidget(m_commandInput);
     cardLayout->addWidget(m_table, 1);
     cardLayout->addWidget(m_countLabel);
     layout->addWidget(card, 1);
@@ -164,6 +175,7 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     connect(m_sortFieldBox, comboChanged, this, &ScoutingPage::applyFilters);
     connect(m_sortOrderBox, comboChanged, this, &ScoutingPage::applyFilters);
     connect(resetButton, &QPushButton::clicked, this, &ScoutingPage::resetFilters);
+    connect(m_commandInput, &QLineEdit::returnPressed, this, &ScoutingPage::submitCommand);
     connect(m_table->horizontalHeader(), &QHeaderView::sectionClicked,
             this, &ScoutingPage::sortByColumn);
 
@@ -185,7 +197,7 @@ void ScoutingPage::applyFilters() {
         teamId = selectedTeam;
     }
     const QString position = m_positionBox->currentData().toString();
-    const auto field = static_cast<SortField>(m_sortFieldBox->currentData().toInt());
+    const QVariant sortField = m_sortFieldBox->currentData();
     const auto order = static_cast<SortOrder>(m_sortOrderBox->currentData().toInt());
 
     // Каждый раз начинаем с полного списка, чтобы ослабление фильтра возвращало игроков.
@@ -193,18 +205,23 @@ void ScoutingPage::applyFilters() {
         m_scout.reset();
         m_scout.find(m_search->text());
         m_scout.filter(teamId, position);
-        fillTable(m_scout.sort(field, order));
-    } catch (const std::invalid_argument& error) {
-        m_countLabel->setText(QString("Ошибка параметров: %1").arg(error.what()));
+        if (sortField.isValid()) {
+            m_scout.sort(static_cast<SortField>(sortField.toInt()), order);
+        }
+    } catch (const std::invalid_argument&) {
+        m_countLabel->setText("Не удалось обновить таблицу: неверные параметры.");
         return;
     }
 
-    m_table->horizontalHeader()->setSortIndicator(
-        columnForField(field),
-        order == SortOrder::Ascending ? Qt::AscendingOrder : Qt::DescendingOrder);
+    fillTable();
 }
 
 void ScoutingPage::resetFilters() {
+    const QSignalBlocker searchBlocker(m_search);
+    const QSignalBlocker teamBlocker(m_teamBox);
+    const QSignalBlocker positionBlocker(m_positionBox);
+    const QSignalBlocker fieldBlocker(m_sortFieldBox);
+    const QSignalBlocker orderBlocker(m_sortOrderBox);
     m_search->clear();
     m_teamBox->setCurrentIndex(0);
     m_positionBox->setCurrentIndex(0);
@@ -213,10 +230,57 @@ void ScoutingPage::resetFilters() {
     applyFilters();
 }
 
+void ScoutingPage::submitCommand() {
+    const auto result = m_scout.executeText(m_commandInput->text());
+    if (const auto* error = std::get_if<QString>(&result)) {
+        m_countLabel->setText(QStringLiteral("Ошибка команды: %1").arg(*error));
+        return;
+    }
+
+    const auto& command = std::get<ParsedCommand>(result);
+    const QSignalBlocker searchBlocker(m_search);
+    const QSignalBlocker teamBlocker(m_teamBox);
+    const QSignalBlocker positionBlocker(m_positionBox);
+    const QSignalBlocker fieldBlocker(m_sortFieldBox);
+    const QSignalBlocker orderBlocker(m_sortOrderBox);
+    if (const auto* sort = std::get_if<SortRequest>(&command)) {
+        m_sortFieldBox->setCurrentIndex(m_sortFieldBox->findData(static_cast<int>(sort->field)));
+        m_sortOrderBox->setCurrentIndex(m_sortOrderBox->findData(static_cast<int>(sort->order)));
+    } else {
+        m_search->clear();
+        m_teamBox->setCurrentIndex(0);
+        m_positionBox->setCurrentIndex(0);
+        m_sortFieldBox->setCurrentIndex(m_sortFieldBox->findData(QVariant()));
+        m_sortOrderBox->setCurrentIndex(0);
+
+        if (const auto* find = std::get_if<FindRequest>(&command)) {
+            m_search->setText(find->query);
+        } else if (const auto* filter = std::get_if<FilterRequest>(&command)) {
+            if (filter->teamId) {
+                const auto teamId = static_cast<unsigned int>(*filter->teamId);
+                int teamIndex = m_teamBox->findData(teamId);
+                if (teamIndex < 0) {
+                    const int lastIndex = m_teamBox->count() - 1;
+                    if (lastIndex > 0 && m_teamNames.count(m_teamBox->itemData(lastIndex).toUInt()) == 0) {
+                        m_teamBox->removeItem(lastIndex);
+                    }
+                    m_teamBox->addItem(QStringLiteral("Клуб ID %1").arg(teamId), teamId);
+                    teamIndex = m_teamBox->count() - 1;
+                }
+                m_teamBox->setCurrentIndex(teamIndex);
+            }
+            if (!filter->position.isEmpty()) {
+                m_positionBox->setCurrentIndex(m_positionBox->findData(filter->position));
+            }
+        }
+    }
+    fillTable();
+}
+
 void ScoutingPage::sortByColumn(int column) {
     const std::optional<SortField> field = fieldForColumn(column);
     if (!field) {
-        applyFilters();  // по этому столбцу не сортируем, просто вернуть стрелку на место
+        updateSortIndicator();
         return;
     }
 
@@ -229,7 +293,21 @@ void ScoutingPage::sortByColumn(int column) {
     }
 }
 
-void ScoutingPage::fillTable(const std::vector<Player>& players) {
+void ScoutingPage::updateSortIndicator() {
+    auto* header = m_table->horizontalHeader();
+    const QVariant sortField = m_sortFieldBox->currentData();
+    header->setSortIndicatorShown(sortField.isValid());
+    if (sortField.isValid()) {
+        const auto field = static_cast<SortField>(sortField.toInt());
+        const auto order = static_cast<SortOrder>(m_sortOrderBox->currentData().toInt());
+        header->setSortIndicator(columnForField(field),
+                                 order == SortOrder::Ascending ? Qt::AscendingOrder : Qt::DescendingOrder);
+    }
+}
+
+void ScoutingPage::fillTable() {
+    updateSortIndicator();
+    const auto& players = m_scout.players();
     const int rows = static_cast<int>(players.size());
     m_table->setRowCount(rows);
 

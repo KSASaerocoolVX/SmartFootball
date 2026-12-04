@@ -1,6 +1,7 @@
 #pragma once
 
-#include "logic/commands/SortCommand.h"
+#include "logic/CommandParser.h"
+#include "logic/PlayerComparison.h"
 
 #include <optional>
 
@@ -18,6 +19,9 @@ public:
     const std::vector<Player>& sort(SortField field,
                                     SortOrder order = SortOrder::Ascending);
     const std::vector<Player>& reset();
+
+    CommandParseResult executeText(const QString& input);
+    PlayerComparisonResult comparePlayers(long long firstId, long long secondId) const;
 
 private:
     std::vector<Player> m_originalPlayers;

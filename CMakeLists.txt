@@ -11,14 +11,23 @@ set(CMAKE_AUTOUIC ON)
 
 find_package(Qt5 REQUIRED COMPONENTS Core Widgets)
 
-add_executable(smartfootball
-    src/main.cpp
+add_library(smartfootball_core STATIC
     src/model/Player.cpp
     src/model/Team.cpp
+    src/model/LeagueRepository.cpp
+    src/io/DatabaseManager.cpp
+    src/logic/CommandParser.cpp
+    src/logic/PlayerComparison.cpp
     src/logic/ScoutController.cpp
     src/logic/commands/FindCommand.cpp
     src/logic/commands/FilterCommand.cpp
     src/logic/commands/SortCommand.cpp
+)
+target_include_directories(smartfootball_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(smartfootball_core PUBLIC Qt5::Core)
+
+add_executable(smartfootball
+    src/main.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
     src/ui/DemoData.h
@@ -29,11 +38,19 @@ add_executable(smartfootball
     src/ui/ScoutingPage.cpp
 )
 
-target_include_directories(smartfootball PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
 target_link_libraries(smartfootball PRIVATE
-    Qt5::Core
+    smartfootball_core
     Qt5::Widgets
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt5 REQUIRED COMPONENTS Test)
+
+    foreach(test_name IN ITEMS TestCommandParser TestScoutController TestPlayerComparison TestDatabaseManager)
+        add_executable(${test_name} tests/${test_name}.cpp)
+        target_link_libraries(${test_name} PRIVATE smartfootball_core Qt5::Test)
+        add_test(NAME ${test_name} COMMAND ${test_name})
+    endforeach()
+    set_tests_properties(TestDatabaseManager PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

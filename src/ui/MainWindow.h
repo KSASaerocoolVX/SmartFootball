@@ -1,5 +1,7 @@
 #pragma once
 
+#include "model/LeagueRepository.h"
+
 #include <QMainWindow>
 
 class QButtonGroup;
@@ -22,7 +24,9 @@ private:
     void setupUi();
     void applyTheme();
     void openPage(int index);
+    void saveDatabase();
 
+    LeagueRepository m_repository;
     QButtonGroup* m_navGroup = nullptr;
     QStackedWidget* m_pages = nullptr;
     ScoutingPage* m_scoutingPage = nullptr;
