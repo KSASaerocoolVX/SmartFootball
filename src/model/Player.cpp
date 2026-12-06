@@ -1,11 +1,21 @@
 #include "model/Player.h"
 
+#include "model/Team.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
+namespace {
+
+int clampPercent(double raw) {
+    return std::clamp(static_cast<int>(std::round(raw)), 0, 100);
+}
+
+}  // namespace
+
 bool Player::isValidId(long long rawId) {
-    return rawId > 0 && rawId < static_cast<long long>(std::numeric_limits<unsigned int>::max());
+    return Team::isValidId(rawId);
 }
 
 bool Player::isValidPosition(const QString& pos) {
@@ -18,7 +28,11 @@ bool Player::isValidRating(double value) {
 }
 
 bool Player::isValidMarketValue(double valueM) {
-    return std::isfinite(valueM) && valueM >= 0.0;
+    return isValidNonNegative(valueM);
+}
+
+bool Player::isValidNonNegative(double value) {
+    return std::isfinite(value) && value >= 0.0;
 }
 
 bool Player::isValid() const {
@@ -32,6 +46,14 @@ bool Player::isValid() const {
            isValidMarketValue(marketValueM) &&
            goals < std::numeric_limits<unsigned short>::max() &&
            assists < std::numeric_limits<unsigned short>::max() &&
+           isValidNonNegative(xG) &&
+           isValidNonNegative(xA) &&
+           std::isfinite(ictIndex) &&
+           std::isfinite(form) &&
+           minutes >= 0 &&
+           cleanSheets >= 0 &&
+           yellowCards >= 0 &&
+           redCards >= 0 &&
            gkGoalsOk;
 }
 
@@ -63,9 +85,8 @@ bool Player::setGoalsChecked(long long rawGoals) {
     if (rawGoals < 0 || rawGoals >= static_cast<long long>(std::numeric_limits<unsigned short>::max())) {
         return false;
     }
-    if (position.trimmed().toUpper() == "GK") {
-        goals = 0;
-        return true;
+    if (position.trimmed().toUpper() == "GK" && rawGoals > 0) {
+        return false;  // Честный отказ: у GK голы не принимаются без сброса
     }
     goals = static_cast<unsigned short>(rawGoals);
     return true;
@@ -79,10 +100,43 @@ bool Player::setAssistsChecked(long long rawAssists) {
     return true;
 }
 
+bool Player::setXgChecked(double value) {
+    if (!isValidNonNegative(value)) {
+        return false;
+    }
+    xG = value;
+    return true;
+}
+
+bool Player::setXaChecked(double value) {
+    if (!isValidNonNegative(value)) {
+        return false;
+    }
+    xA = value;
+    return true;
+}
+
+bool Player::setMinutesChecked(int value) {
+    if (value < 0) {
+        return false;
+    }
+    minutes = value;
+    return true;
+}
+
+void Player::setScoutNoteChecked(const QString& note) {
+    scoutNote = note.trimmed().left(300);
+}
+
 void Player::resetGoalkeeperGoals() {
     if (position.trimmed().toUpper() == "GK") {
         goals = 0;
     }
+}
+
+QString Player::displayFullName() const {
+    const QString trimmed = fullName.trimmed();
+    return trimmed.isEmpty() ? name.trimmed() : trimmed;
 }
 
 QString Player::formattedMarketValue() const {
@@ -93,8 +147,48 @@ unsigned int Player::goalContributions() const {
     return static_cast<unsigned int>(goals) + static_cast<unsigned int>(assists);
 }
 
+int Player::attackScore() const {
+    const QString pos = position.trimmed().toUpper();
+    if (pos == "GK") {
+        return clampPercent(28.0 + std::max(0.0, rating - 6.0) * 14.0);
+    }
+    const double raw = 32.0 + goals * 7.5 + xG * 8.5 + (pos == "FWD" ? 8.0 : 0.0);
+    return clampPercent(raw);
+}
+
+int Player::creativityScore() const {
+    const double raw = 28.0 + assists * 9.0 + xA * 12.0 + ictIndex * 0.25;
+    return clampPercent(raw);
+}
+
+int Player::influenceScore() const {
+    const QString pos = position.trimmed().toUpper();
+    const double csBonus = (pos == "GK" || pos == "DEF") ? cleanSheets * 4.5 : 0.0;
+    const double raw = 34.0 + ictIndex * 0.55 + std::max(0.0, rating - 6.0) * 15.0 + csBonus;
+    return clampPercent(raw);
+}
+
+int Player::formScore() const {
+    if (form <= 0.0) {
+        return clampPercent((std::clamp(rating, 0.0, 10.0) / 10.0) * 100.0);
+    }
+    const double raw = 30.0 + form * 7.2 + std::max(0.0, rating - 6.5) * 10.0;
+    return clampPercent(raw);
+}
+
+int Player::availabilityScore() const {
+    if (minutes <= 0) {
+        return 0;
+    }
+    return clampPercent((static_cast<double>(minutes) / 900.0) * 100.0);
+}
+
 int Player::overallIndexStub() const {
-    // Заглушка: позже учесть xG, xA и минуты
+    if (minutes > 0 || xG > 0.0 || ictIndex > 0.0) {
+        const double avg = (attackScore() + creativityScore() + influenceScore() +
+                            formScore() + availabilityScore()) / 5.0;
+        return clampPercent(avg);
+    }
     const double clamped = std::clamp(rating, 0.0, 10.0);
     return static_cast<int>(std::round((clamped / 10.0) * 100.0));
 }

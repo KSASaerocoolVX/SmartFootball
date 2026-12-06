@@ -6,6 +6,7 @@
 #include <QSaveFile>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -20,6 +21,23 @@ bool readLongAttr(const QXmlStreamAttributes& attrs, const char* name, long long
     bool ok = false;
     const long long parsed = attrs.value(name).toLongLong(&ok);
     if (!ok) {
+        if (errorMsg) {
+            *errorMsg = QString("Некорректное целое значение '%1': '%2'.")
+                            .arg(name, attrs.value(name).toString());
+        }
+        return false;
+    }
+    outValue = parsed;
+    return true;
+}
+
+bool readOptionalIntAttr(const QXmlStreamAttributes& attrs, const char* name, int& outValue, QString* errorMsg) {
+    if (!attrs.hasAttribute(name)) {
+        return true;
+    }
+    bool ok = false;
+    const int parsed = attrs.value(name).toInt(&ok);
+    if (!ok || parsed < 0) {
         if (errorMsg) {
             *errorMsg = QString("Некорректное целое значение '%1': '%2'.")
                             .arg(name, attrs.value(name).toString());
@@ -62,6 +80,26 @@ bool readDoubleAttr(const QXmlStreamAttributes& attrs, const char* name, double&
         return false;
     }
     outValue = parsed;
+    return true;
+}
+
+bool readOptionalDoubleAttr(const QXmlStreamAttributes& attrs,
+                            const char* name,
+                            double& outValue,
+                            bool requireNonNegative,
+                            QString* errorMsg) {
+    if (!attrs.hasAttribute(name)) {
+        return true;
+    }
+    if (!readDoubleAttr(attrs, name, outValue, errorMsg)) {
+        return false;
+    }
+    if (!std::isfinite(outValue) || (requireNonNegative && outValue < 0.0)) {
+        if (errorMsg) {
+            *errorMsg = QString("Некорректное число '%1': %2.").arg(name).arg(outValue);
+        }
+        return false;
+    }
     return true;
 }
 
@@ -138,19 +176,30 @@ bool DatabaseManager::saveToFile(const QString& filePath, const LeagueRepository
     }
     writer.writeEndElement();
 
+    constexpr int kPrec = std::numeric_limits<double>::max_digits10;
     writer.writeStartElement("Players");
     for (const Player& p : repo.players()) {
         writer.writeEmptyElement("Player");
         writer.writeAttribute("id", QString::number(p.id));
         writer.writeAttribute("photoCode", QString::number(p.photoCode));
         writer.writeAttribute("name", p.name);
+        writer.writeAttribute("fullName", p.fullName);
         writer.writeAttribute("teamId", QString::number(p.teamId));
         writer.writeAttribute("position", p.position);
-        writer.writeAttribute("rating", QString::number(p.rating, 'g', std::numeric_limits<double>::max_digits10));
-        writer.writeAttribute("marketValueM", QString::number(p.marketValueM, 'g', std::numeric_limits<double>::max_digits10));
+        writer.writeAttribute("rating", QString::number(p.rating, 'g', kPrec));
+        writer.writeAttribute("marketValueM", QString::number(p.marketValueM, 'g', kPrec));
         writer.writeAttribute("goals", QString::number(p.goals));
         writer.writeAttribute("assists", QString::number(p.assists));
+        writer.writeAttribute("xG", QString::number(p.xG, 'g', kPrec));
+        writer.writeAttribute("xA", QString::number(p.xA, 'g', kPrec));
+        writer.writeAttribute("ictIndex", QString::number(p.ictIndex, 'g', kPrec));
+        writer.writeAttribute("form", QString::number(p.form, 'g', kPrec));
+        writer.writeAttribute("minutes", QString::number(p.minutes));
+        writer.writeAttribute("cleanSheets", QString::number(p.cleanSheets));
+        writer.writeAttribute("yellowCards", QString::number(p.yellowCards));
+        writer.writeAttribute("redCards", QString::number(p.redCards));
         writer.writeAttribute("favorite", p.isFavorite ? "true" : "false");
+        writer.writeAttribute("note", p.scoutNote);
     }
     writer.writeEndElement();
 
@@ -257,6 +306,19 @@ bool DatabaseManager::loadFromFile(const QString& filePath, LeagueRepository& ou
             // Позицию задаём до сеттера голов (для проверки GK)
             p.name = attrs.value("name").toString().trimmed();
             p.position = attrs.value("position").toString().trimmed().toUpper();
+            p.fullName = attrs.value("fullName").toString().trimmed();
+            p.setScoutNoteChecked(attrs.value("note").toString());
+
+            if (!readOptionalDoubleAttr(attrs, "xG", p.xG, true, errorMsg) ||
+                !readOptionalDoubleAttr(attrs, "xA", p.xA, true, errorMsg) ||
+                !readOptionalDoubleAttr(attrs, "ictIndex", p.ictIndex, false, errorMsg) ||
+                !readOptionalDoubleAttr(attrs, "form", p.form, false, errorMsg) ||
+                !readOptionalIntAttr(attrs, "minutes", p.minutes, errorMsg) ||
+                !readOptionalIntAttr(attrs, "cleanSheets", p.cleanSheets, errorMsg) ||
+                !readOptionalIntAttr(attrs, "yellowCards", p.yellowCards, errorMsg) ||
+                !readOptionalIntAttr(attrs, "redCards", p.redCards, errorMsg)) {
+                return false;
+            }
 
             if (!p.setIdChecked(rawId) ||
                 !p.setRatingChecked(rawRating) ||

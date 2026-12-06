@@ -78,6 +78,17 @@ const Team* LeagueRepository::findTeamByShortName(const QString& shortName) cons
     return (it != m_teams.cend()) ? &(*it) : nullptr;
 }
 
+std::vector<Team> LeagueRepository::sortedTeamsByPosition() const {
+    std::vector<Team> sorted = m_teams;
+    std::sort(sorted.begin(), sorted.end(), [](const Team& a, const Team& b) {
+        if (a.leaguePosition != b.leaguePosition) {
+            return a.leaguePosition < b.leaguePosition;
+        }
+        return a.id < b.id;
+    });
+    return sorted;
+}
+
 const Player* LeagueRepository::findPlayerById(unsigned int playerId) const {
     auto it = std::find_if(m_players.cbegin(), m_players.cend(),
                            [playerId](const Player& p) { return p.id == playerId; });
@@ -94,7 +105,8 @@ const Player* LeagueRepository::findPlayerByName(const QString& query) const {
         return nullptr;
     }
     auto it = std::find_if(m_players.cbegin(), m_players.cend(), [&needle](const Player& p) {
-        return p.name.contains(needle, Qt::CaseInsensitive);
+        return p.name.contains(needle, Qt::CaseInsensitive) ||
+               p.fullName.contains(needle, Qt::CaseInsensitive);
     });
     return (it != m_players.cend()) ? &(*it) : nullptr;
 }
@@ -118,7 +130,8 @@ std::vector<Player> LeagueRepository::filteredPlayers() const {
                      }
                      if (!q.isEmpty()) {
                          const Team* t = findTeamById(p.teamId);
-                         const bool nameMatch = p.name.contains(q, Qt::CaseInsensitive);
+                         const bool nameMatch = p.name.contains(q, Qt::CaseInsensitive) ||
+                                                p.fullName.contains(q, Qt::CaseInsensitive);
                          const bool clubMatch = t && (t->name.contains(q, Qt::CaseInsensitive) ||
                                                       t->shortName.contains(q, Qt::CaseInsensitive));
                          if (!nameMatch && !clubMatch) {
@@ -149,6 +162,11 @@ std::vector<Player> LeagueRepository::filteredAndSortedPlayers() const {
                     return a.assists > b.assists;
                 }
                 return a.rating > b.rating;
+            case PlayerSortField::XgDesc:
+                if (a.xG != b.xG) {
+                    return a.xG > b.xG;
+                }
+                return a.rating > b.rating;
             case PlayerSortField::RatingDesc:
             default:
                 if (a.rating != b.rating) {
@@ -158,6 +176,35 @@ std::vector<Player> LeagueRepository::filteredAndSortedPlayers() const {
         }
     });
     return result;
+}
+
+bool LeagueRepository::toggleFavorite(unsigned int playerId) {
+    Player* player = findPlayerById(playerId);
+    if (!player) {
+        return false;
+    }
+    player->isFavorite = !player->isFavorite;
+    return true;
+}
+
+bool LeagueRepository::updatePlayerValuation(unsigned int playerId,
+                                             double rating,
+                                             double marketValueM,
+                                             const QString& note) {
+    Player* player = findPlayerById(playerId);
+    if (!player || !Player::isValidRating(rating) || !Player::isValidMarketValue(marketValueM)) {
+        return false;
+    }
+    player->rating = rating;
+    player->marketValueM = marketValueM;
+    player->setScoutNoteChecked(note);
+    return true;
+}
+
+int LeagueRepository::playerCountForTeam(unsigned int teamId) const {
+    return static_cast<int>(std::count_if(
+        m_players.cbegin(), m_players.cend(),
+        [teamId](const Player& p) { return teamId == 0 || p.teamId == teamId; }));
 }
 
 int LeagueRepository::favoriteCount() const {

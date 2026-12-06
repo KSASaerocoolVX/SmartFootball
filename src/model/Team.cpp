@@ -28,8 +28,10 @@ void Team::normalize() {
 }
 
 QString Team::displayName() const {
-    if (shortName.trimmed().isEmpty()) {
-        return name.trimmed();
+    const QString cleanName = name.trimmed();
+    const QString cleanShort = shortName.trimmed();
+    if (cleanShort.isEmpty()) {
+        return cleanName;
     }
-    return QString("%1 (%2)").arg(name.trimmed(), shortName.trimmed());
+    return QString("%1 (%2)").arg(cleanName, cleanShort);
 }
