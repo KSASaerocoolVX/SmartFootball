@@ -3,6 +3,8 @@
 #include "io/DatabaseManager.h"
 #include "ui/DemoData.h"
 #include "ui/LeaguePage.h"
+#include "ui/PlayerProfilePage.h"
+#include "ui/PlayerProfileWidget.h"
 #include "ui/ScoutingPage.h"
 
 #include <QButtonGroup>
@@ -56,8 +58,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
 void MainWindow::setupUi() {
     setWindowTitle("SmartFootball");
-    resize(1140, 680);
-    setMinimumSize(860, 540);
+    resize(1280, 760);
+    setMinimumSize(1100, 660);
 
     auto* central = new QWidget(this);
     auto* outerHBox = new QHBoxLayout(central);
@@ -89,11 +91,16 @@ void MainWindow::setupUi() {
     const QString databasePath = DatabaseManager::resolveDefaultDatabasePath();
     QString loadError;
     const bool databaseLoaded = DatabaseManager::loadFromFile(databasePath, m_repository, &loadError);
-    const auto teams = databaseLoaded ? m_repository.teams() : DemoData::teams();
-    const auto players = databaseLoaded ? m_repository.players() : DemoData::players();
+    if (!databaseLoaded) {
+        // Без XML работаем на демо-данных, чтобы профиль и избранное тоже были живыми.
+        m_repository.setData(DemoData::teams(), DemoData::players());
+    }
+    const auto teams = m_repository.teams();
+    const auto players = m_repository.players();
 
     auto* leaguePage = new LeaguePage(teams, players, m_pages);
-    m_scoutingPage = new ScoutingPage(teams, players, m_pages);
+    m_profilePage = new PlayerProfilePage(m_pages);
+    QWidget* scoutingArea = createScoutingArea(teams, players);
 
     struct NavSection {
         QString label;
@@ -101,8 +108,8 @@ void MainWindow::setupUi() {
     };
     const std::vector<NavSection> sections = {
         {"League", leaguePage},
-        {"Scouting", m_scoutingPage},
-        {"Player Profile", createSectionPage("Player Profile", "Планируется карточка игрока.", m_pages)},
+        {"Scouting", scoutingArea},
+        {"Player Profile", m_profilePage},
         {"Compare", createSectionPage("Compare", "Планируется сравнение игроков.", m_pages)},
         {"Shortlist", createSectionPage("Shortlist", "Планируется список избранного.", m_pages)}
     };
@@ -125,8 +132,16 @@ void MainWindow::setupUi() {
     // Двойной клик по клубу в League -> его игроки в Scouting.
     connect(leaguePage, &LeaguePage::teamActivated, this, [this](unsigned int teamId) {
         m_scoutingPage->showTeam(teamId);
-        openPage(1);
+        openPage(PageScouting);
     });
+
+    // Двойной клик по игроку в Scouting -> его полный профиль.
+    connect(m_scoutingPage, &ScoutingPage::playerActivated, this, [this](unsigned int playerId) {
+        selectPlayer(playerId);
+        openPage(PageProfile);
+    });
+    connect(m_profilePage, &PlayerProfilePage::favoriteToggled, this, &MainWindow::toggleFavorite);
+    connect(m_profilePage, &PlayerProfilePage::valuationSaved, this, &MainWindow::saveValuation);
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     connect(m_navGroup, &QButtonGroup::idClicked, m_pages, &QStackedWidget::setCurrentIndex);
@@ -182,6 +197,72 @@ void MainWindow::setupUi() {
     outerHBox->addWidget(rail);
     outerHBox->addLayout(mainCol, 1);
     setCentralWidget(central);
+
+    refreshPlayerViews();
+}
+
+QWidget* MainWindow::createScoutingArea(const std::vector<Team>& teams, const std::vector<Player>& players) {
+    auto* area = new QWidget(m_pages);
+    auto* row = new QHBoxLayout(area);
+    row->setContentsMargins(0, 0, 20, 0);
+    row->setSpacing(0);
+
+    m_scoutingPage = new ScoutingPage(teams, players, area);
+    row->addWidget(m_scoutingPage, 1);
+
+    // Справа — карточка быстрого отчёта по выбранному игроку.
+    auto* inspectColumn = new QVBoxLayout();
+    inspectColumn->setContentsMargins(0, 18, 0, 18);
+    inspectColumn->setSpacing(10);
+    m_quickInspect = new PlayerProfileWidget(area);
+    m_quickInspect->setFixedWidth(345);
+    m_openProfileButton = new QPushButton("Открыть полный профиль", area);
+    m_openProfileButton->setObjectName("accentButton");
+    m_openProfileButton->setCursor(Qt::PointingHandCursor);
+    inspectColumn->addWidget(m_quickInspect, 1);
+    inspectColumn->addWidget(m_openProfileButton);
+    row->addLayout(inspectColumn);
+
+    connect(m_scoutingPage, &ScoutingPage::playerSelected, this, &MainWindow::selectPlayer);
+    connect(m_quickInspect, &PlayerProfileWidget::favoriteToggled, this, &MainWindow::toggleFavorite);
+    connect(m_openProfileButton, &QPushButton::clicked, this, [this]() { openPage(PageProfile); });
+    return area;
+}
+
+void MainWindow::selectPlayer(unsigned int playerId) {
+    m_selectedPlayerId = playerId;
+    refreshPlayerViews();
+}
+
+void MainWindow::toggleFavorite(unsigned int playerId) {
+    if (m_repository.toggleFavorite(playerId)) {
+        refreshPlayerViews();
+    }
+}
+
+void MainWindow::saveValuation(unsigned int playerId, double rating, double marketValueM, const QString& note) {
+    if (!m_repository.updatePlayerValuation(playerId, rating, marketValueM, note)) {
+        QMessageBox::warning(this, QStringLiteral("Скаутский отчёт"),
+                             QStringLiteral("Не удалось сохранить: рейтинг должен быть от 0 до 10, "
+                                            "стоимость — не меньше 0."));
+        return;
+    }
+    // Таблица Scouting должна показать новый рейтинг и стоимость.
+    m_scoutingPage->setPlayers(m_repository.players());
+    refreshPlayerViews();
+}
+
+void MainWindow::refreshPlayerViews() {
+    const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
+    const QString club = player ? teamName(player->teamId) : QString();
+    m_quickInspect->setPlayer(player, club);
+    m_openProfileButton->setEnabled(player != nullptr);
+    m_profilePage->setPlayer(player, club);
+}
+
+QString MainWindow::teamName(unsigned int teamId) const {
+    const Team* team = m_repository.findTeamById(teamId);
+    return team ? team->name : QStringLiteral("—");
 }
 
 void MainWindow::saveDatabase() {
@@ -235,13 +316,35 @@ void MainWindow::applyTheme() {
         "QComboBox QAbstractItemView { background-color: #1f1c2e; border: 1px solid #312c4a; selection-background-color: #2c2447; color: #e2e8f0; }"
         "QPushButton#secondaryButton { background-color: #2c2447; border: 1px solid #4c3d7a; border-radius: 5px; padding: 6px 14px; color: #e2e8f0; font-weight: bold; }"
         "QPushButton#secondaryButton:hover { background-color: #3b2f63; }"
+        "QPushButton#accentButton { background-color: #7c3aed; border: 1px solid #8b5cf6; border-radius: 5px; padding: 7px 14px; color: #ffffff; font-weight: bold; }"
+        "QPushButton#accentButton:hover { background-color: #6d28d9; }"
+        "QPushButton#accentButton:disabled, QPushButton#secondaryButton:disabled { background-color: #171424; border-color: #242038; color: #475569; }"
         "QTableWidget { background-color: #1b1829; alternate-background-color: #211d33; border: 1px solid #312c4a; border-radius: 6px; selection-background-color: #4c1d95; selection-color: #ffffff; }"
-        "QHeaderView::section { background-color: #1b1829; color: #a78bfa; padding: 6px 8px; border: none; border-bottom: 1px solid #312c4a; font-weight: bold; }"
+        "QHeaderView::section { background-color: #1b1829; color: #a78bfa; padding: 6px 4px; border: none; border-bottom: 1px solid #312c4a; font-weight: bold; }"
         "QTableCornerButton::section { background-color: #1b1829; border: none; }"
+        // Week 3: профиль игрока в стиле FootScout
+        "PlayerProfileWidget, FmAnalyticsWidget { background-color: transparent; }"
+        "QFrame#innerTile { background-color: #161425; border: 1px solid #2c2745; border-radius: 6px; }"
+        "QFrame#metricBox { background-color: #161425; border: 1px solid #312c4a; border-radius: 7px; }"
+        "QLabel#sectionTitle { color: #c4b5fd; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.5px; }"
+        "QLabel#mutedLabel { color: #94a3b8; font-size: 8.5pt; }"
+        "QLabel#kpiValue { color: #f8fafc; font-size: 14pt; font-weight: bold; }"
+        "QLabel#playerHeroName { color: #f8fafc; font-size: 16pt; font-weight: bold; }"
+        "QLabel#fmStarsLabel { color: #fbbf24; font-size: 9.5pt; font-weight: bold; }"
+        "QLabel#heroRating { color: #22c55e; font-size: 17pt; font-weight: bold; }"
+        "QLabel#heroValue { color: #fbbf24; font-size: 16pt; font-weight: bold; }"
+        "QLabel#portraitBox { background-color: #14121f; border: 1px solid #312c4a; border-radius: 8px; color: #64748b; font-weight: bold; }"
+        "QDoubleSpinBox, QPlainTextEdit { background-color: #14121f; border: 1px solid #312c4a; border-radius: 5px; padding: 5px 8px; color: #e2e8f0; }"
+        "QDoubleSpinBox:focus, QPlainTextEdit:focus { border: 1px solid #a78bfa; }"
         "QScrollBar:vertical { background: #1b1829; width: 10px; margin: 0px; }"
         "QScrollBar::handle:vertical { background: #3b2f63; border-radius: 4px; min-height: 24px; }"
         "QScrollBar::handle:vertical:hover { background: #a78bfa; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
         "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
+        "QScrollBar:horizontal { background: #1b1829; height: 10px; margin: 0px; }"
+        "QScrollBar::handle:horizontal { background: #3b2f63; border-radius: 4px; min-width: 24px; }"
+        "QScrollBar::handle:horizontal:hover { background: #a78bfa; }"
+        "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }"
+        "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: none; }"
     );
 }

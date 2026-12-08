@@ -42,6 +42,14 @@ add_executable(smartfootball
     src/ui/LeaguePage.cpp
     src/ui/ScoutingPage.h
     src/ui/ScoutingPage.cpp
+    src/ui/FmStyle.h
+    src/ui/FmStyle.cpp
+    src/ui/PlayerProfileWidget.h
+    src/ui/PlayerProfileWidget.cpp
+    src/ui/FmAnalyticsWidget.h
+    src/ui/FmAnalyticsWidget.cpp
+    src/ui/PlayerProfilePage.h
+    src/ui/PlayerProfilePage.cpp
 )
 
 target_link_libraries(smartfootball PRIVATE

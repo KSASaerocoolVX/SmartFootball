@@ -79,7 +79,8 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     auto* title = new QLabel("Scouting", card);
     title->setObjectName("pageTitle");
     auto* hint = new QLabel("Поиск по имени, фильтр по клубу и позиции, сортировка. "
-                            "Клик по заголовку столбца тоже сортирует.", card);
+                            "Клик по игроку — быстрый отчёт справа, двойной клик — полный профиль.", card);
+    hint->setWordWrap(true);
     hint->setObjectName("pageBody");
 
     // --- Строка 1: поиск и фильтры ---
@@ -148,8 +149,11 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setAlternatingRowColors(true);
     m_table->setShowGrid(false);
-    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_table->horizontalHeader()->setSectionResizeMode(ColTeam, QHeaderView::Stretch);
+    // Колонки делят ширину, чтобы рядом с карточкой быстрого отчёта не было горизонтальной прокрутки.
+    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    for (int column : {ColName, ColRating, ColValue}) {
+        m_table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+    }
     m_table->horizontalHeader()->setSectionsClickable(true);
     m_table->horizontalHeader()->setSortIndicatorShown(true);
 
@@ -178,6 +182,16 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     connect(m_commandInput, &QLineEdit::returnPressed, this, &ScoutingPage::submitCommand);
     connect(m_table->horizontalHeader(), &QHeaderView::sectionClicked,
             this, &ScoutingPage::sortByColumn);
+    connect(m_table, &QTableWidget::currentCellChanged, this, [this](int row) {
+        if (const unsigned int id = playerIdAt(row)) {
+            emit playerSelected(id);
+        }
+    });
+    connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        if (const unsigned int id = playerIdAt(row)) {
+            emit playerActivated(id);
+        }
+    });
 
     applyFilters();
 }
@@ -305,7 +319,20 @@ void ScoutingPage::updateSortIndicator() {
     }
 }
 
+void ScoutingPage::setPlayers(const std::vector<Player>& players) {
+    m_scout.setPlayers(players);
+    m_totalPlayers = static_cast<int>(players.size());
+    applyFilters();
+}
+
+unsigned int ScoutingPage::playerIdAt(int row) const {
+    const QTableWidgetItem* item = m_table->item(row, ColName);
+    return item ? item->data(Qt::UserRole).toUInt() : 0;
+}
+
 void ScoutingPage::fillTable() {
+    // Пока таблица перезаполняется, выбор строки не должен менять быстрый отчёт.
+    const QSignalBlocker tableBlocker(m_table);
     updateSortIndicator();
     const auto& players = m_scout.players();
     const int rows = static_cast<int>(players.size());
@@ -319,7 +346,10 @@ void ScoutingPage::fillTable() {
         auto* ratingItem = makeItem(QString::number(player.rating, 'f', 1));
         ratingItem->setForeground(ratingColor(player.rating));
 
-        m_table->setItem(row, ColName, makeItem(player.name, Qt::AlignLeft));
+        auto* nameItem = makeItem(player.name, Qt::AlignLeft);
+        nameItem->setData(Qt::UserRole, player.id);  // ID для быстрого отчёта и профиля
+
+        m_table->setItem(row, ColName, nameItem);
         m_table->setItem(row, ColTeam, makeItem(teamName, Qt::AlignLeft));
         m_table->setItem(row, ColPosition, makeItem(player.position));
         m_table->setItem(row, ColRating, ratingItem);
