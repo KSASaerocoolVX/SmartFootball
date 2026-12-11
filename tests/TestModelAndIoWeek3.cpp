@@ -3,6 +3,8 @@
 #include "model/LeagueRepository.h"
 
 #include <QDir>
+#include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -15,6 +17,8 @@ private slots:
     void repositoryFiltersSortsByXgAndUpdatesValuations();
     void databaseLoadsExtendedAndFull20ClubXml();
     void liveFeedParsesJsonAndHandlesErrors();
+    void liveFeedLoadsConfigAndSwitchesUrlsWithFallback();
+    void mergesEspnStandingsStatisticsAndTransfermarktValues();
 };
 
 void TestWeek3ModelIo::validatesExtendedPlayerFieldsAndGoalkeeperRule() {
@@ -170,6 +174,126 @@ void TestWeek3ModelIo::liveFeedParsesJsonAndHandlesErrors() {
     std::vector<Player> badPlayers;
     QVERIFY(!LiveFeedFetcher::parsePremierLeagueJson(QByteArray("{"), badTeams, badPlayers, &err));
     QVERIFY(!err.isEmpty());
+}
+
+void TestWeek3ModelIo::liveFeedLoadsConfigAndSwitchesUrlsWithFallback() {
+    LiveFeedFetcher fetcher;
+    QVERIFY(fetcher.endpoints().leagueFeedUrl.contains(QStringLiteral("premierleague.com")));
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+
+    const QString localJsonPath = tmp.filePath(QStringLiteral("custom_feed.json"));
+    QFile jsonFile(localJsonPath);
+    QVERIFY(jsonFile.open(QIODevice::WriteOnly));
+    jsonFile.write(R"json({
+        "teams": [{"id": 1, "code": 3, "name": "Arsenal", "short_name": "ARS", "position": 1}],
+        "elements": [{
+            "id": 12, "code": 223340, "web_name": "Saka", "first_name": "Bukayo", "second_name": "Saka",
+            "team": 1, "element_type": 3, "goals_scored": 5, "assists": 4, "minutes": 860,
+            "clean_sheets": 6, "yellow_cards": 1, "red_cards": 0,
+            "expected_goals": "4.20", "expected_assists": "3.10", "ict_index": "84.5",
+            "form": "8.2", "now_cost": 100, "total_points": 70
+        }]
+    })json");
+    jsonFile.close();
+
+    const QString cfgPath = tmp.filePath(QStringLiteral("feeds_custom.json"));
+    QFile cfgFile(cfgPath);
+    QVERIFY(cfgFile.open(QIODevice::WriteOnly));
+    const QByteArray cfgPayload = QString(
+        "{\"leagueName\":\"Custom League\",\"leagueFeedUrl\":\"%1\",\"fallbackFeedUrls\":[\"%2\"]}")
+        .arg(tmp.filePath(QStringLiteral("missing_primary.json")), localJsonPath)
+        .toUtf8();
+    cfgFile.write(cfgPayload);
+    cfgFile.close();
+
+    QString err;
+    QVERIFY2(fetcher.loadEndpointsFromFile(cfgPath, &err), qPrintable(err));
+    QCOMPARE(fetcher.endpoints().leagueName, QStringLiteral("Custom League"));
+
+    qRegisterMetaType<std::vector<Team>>("std::vector<Team>");
+    qRegisterMetaType<std::vector<Player>>("std::vector<Player>");
+    QSignalSpy readySpy(&fetcher, &LiveFeedFetcher::leagueDataReady);
+    QSignalSpy errSpy(&fetcher, &LiveFeedFetcher::fetchError);
+
+    fetcher.fetchLiveLeagueData();
+    QVERIFY2(readySpy.wait(3000), errSpy.isEmpty() ? "Timeout" : qPrintable(errSpy.first().first().toString()));
+    QCOMPARE(readySpy.count(), 1);
+    QCOMPARE(errSpy.count(), 0);
+    QCOMPARE(readySpy.first().at(0).toString(), QStringLiteral("Custom League"));
+
+    const auto gotTeams = readySpy.first().at(1).value<std::vector<Team>>();
+    const auto gotPlayers = readySpy.first().at(2).value<std::vector<Player>>();
+    QCOMPARE(gotTeams.size(), std::size_t(1));
+    QCOMPARE(gotPlayers.size(), std::size_t(1));
+    QCOMPARE(gotPlayers.front().name, QStringLiteral("Saka"));
+
+    QVERIFY(!fetcher.loadEndpointsFromFile(tmp.filePath(QStringLiteral("absent_cfg.json")), &err));
+}
+
+void TestWeek3ModelIo::mergesEspnStandingsStatisticsAndTransfermarktValues() {
+    LiveFeedFetcher fetcher;
+    QString err;
+    QVERIFY2(fetcher.loadEndpointsFromFile(QStringLiteral("data/feeds.json"), &err), qPrintable(err));
+    QCOMPARE(fetcher.endpoints().leagueKey, QStringLiteral("epl"));
+    QVERIFY(fetcher.availableLeagues().contains(QStringLiteral("laliga")));
+
+    QVERIFY(fetcher.selectLeague(QStringLiteral("laliga"), &err));
+    QCOMPARE(fetcher.endpoints().transfermarktComp, QStringLiteral("ES1"));
+    QVERIFY(fetcher.endpoints().espnStandingsUrl.contains(QStringLiteral("esp.1")));
+    QVERIFY(!fetcher.selectLeague(QStringLiteral("unknown_league"), &err));
+    QVERIFY(fetcher.selectLeague(QStringLiteral("epl"), &err));
+
+    const QByteArray espnStandings = R"json({"children":[{"standings":{"entries":[
+        {"team":{"id":"359","displayName":"Arsenal","shortDisplayName":"Arsenal","abbreviation":"ARS"},"stats":[{"name":"rank","value":1}]},
+        {"team":{"id":"382","displayName":"Manchester City","shortDisplayName":"Man City","abbreviation":"MCI"},"stats":[{"name":"rank","value":2}]}
+    ]}}]})json";
+    std::vector<Team> eplTeams = {
+        Team{1, 3, QStringLiteral("Arsenal"), QStringLiteral("ARS"), 5},
+        Team{2, 43, QStringLiteral("Man City"), QStringLiteral("MCI"), 6}
+    };
+    QCOMPARE(LiveFeedFetcher::mergeEspnStandings(espnStandings, eplTeams), 2);
+    QCOMPARE(eplTeams[0].leaguePosition, 1u);
+    QCOMPARE(eplTeams[1].leaguePosition, 2u);
+
+    std::vector<Team> newLeagueTeams;
+    QCOMPARE(LiveFeedFetcher::mergeEspnStandings(espnStandings, newLeagueTeams), 2);
+    QCOMPARE(newLeagueTeams.size(), std::size_t(2));
+
+    Player haaland{7, 0, QStringLiteral("Haaland"), 2, QStringLiteral("FWD"), 8.1, 180.0, 9, 1, false};
+    haaland.fullName = QStringLiteral("Erling Haaland");
+    Player saka{12, 0, QStringLiteral("Saka"), 1, QStringLiteral("MID"), 7.9, 140.0, 5, 4, false};
+    saka.fullName = QStringLiteral("Bukayo Saka");
+    Player raya{1, 0, QStringLiteral("Raya"), 1, QStringLiteral("GK"), 7.4, 40.0, 0, 0, false};
+    raya.fullName = QStringLiteral("David Raya");
+    std::vector<Player> players = {haaland, saka, raya};
+
+    const QByteArray espnStats = R"json({"stats":[
+        {"name":"goalsLeaders","leaders":[{"athlete":{"displayName":"Erling Haaland"},"value":12},{"athlete":{"displayName":"David Raya"},"value":1}]},
+        {"name":"assistsLeaders","leaders":[{"athlete":{"displayName":"Bukayo Saka"},"value":7}]}
+    ]})json";
+    QCOMPARE(LiveFeedFetcher::mergeEspnLeaders(espnStats, players), 3);
+    QCOMPARE(players[0].goals, static_cast<unsigned short>(12));
+    QCOMPARE(players[1].assists, static_cast<unsigned short>(7));
+    QCOMPARE(players[2].goals, static_cast<unsigned short>(0));
+
+    const QByteArray tmSquad = R"json({"players":[
+        {"id":"418560","name":"Erling Haaland","position":"Centre-Forward","marketValue":200000000},
+        {"id":"999999","name":"Youth GK","position":"Goalkeeper","marketValue":null}
+    ]})json";
+    QCOMPARE(LiveFeedFetcher::mergeTransfermarktSquad(tmSquad, 2, players), 1);
+    QCOMPARE(players[0].marketValueM, 200.0);
+
+    std::vector<Player> tmBuilt;
+    QCOMPARE(LiveFeedFetcher::mergeTransfermarktSquad(tmSquad, 1, tmBuilt), 2);
+    QCOMPARE(tmBuilt[0].position, QStringLiteral("FWD"));
+    QCOMPARE(tmBuilt[1].position, QStringLiteral("GK"));
+
+    const QByteArray tmSearch = R"json({"results":[
+        {"id":"418560","name":"Erling Haaland","marketValue":220000000}
+    ]})json";
+    QCOMPARE(LiveFeedFetcher::parseTransfermarktPrice(tmSearch, QStringLiteral("Erling Haaland")), 220.0);
 }
 
 QTEST_GUILESS_MAIN(TestWeek3ModelIo)

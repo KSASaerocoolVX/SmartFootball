@@ -1,0 +1,34 @@
+{
+  "activeLeague": "epl",
+  "transfermarktUrl": "https://transfermarkt-api.fly.dev",
+  "leagues": {
+    "epl": {
+      "leagueName": "Premier League",
+      "leagueFeedUrl": "https://fantasy.premierleague.com/api/bootstrap-static/",
+      "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings",
+      "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/statistics",
+      "transfermarktComp": "GB1",
+      "badgeUrlTemplate": "https://resources.premierleague.com/premierleague/badges/70/t%1.png",
+      "portraitUrlTemplate": "https://resources.premierleague.com/premierleague25/photos/players/110x140/%1.png",
+      "portraitFallbackTemplate": "https://resources.premierleague.com/premierleague/photos/players/110x140/p%1.png"
+    },
+    "laliga": {
+      "leagueName": "La Liga",
+      "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/esp.1/standings",
+      "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/statistics",
+      "transfermarktComp": "ES1"
+    },
+    "bundesliga": {
+      "leagueName": "Bundesliga",
+      "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/ger.1/standings",
+      "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/statistics",
+      "transfermarktComp": "L1"
+    },
+    "seriea": {
+      "leagueName": "Serie A",
+      "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/ita.1/standings",
+      "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/statistics",
+      "transfermarktComp": "IT1"
+    }
+  }
+}
