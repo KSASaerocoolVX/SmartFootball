@@ -14,11 +14,11 @@ struct Player {
     unsigned short goals = 0;
     unsigned short assists = 0;
     bool isFavorite = false;
+    double xG = 0.0;
+    double xA = 0.0;
 
     // Расширенные поля 3-й недели (значения по умолчанию сохраняют совместимость {})
     QString fullName;
-    double xG = 0.0;
-    double xA = 0.0;
     double ictIndex = 0.0;
     double form = 0.0;
     int minutes = 0;
@@ -31,6 +31,7 @@ struct Player {
     static bool isValidPosition(const QString& pos);
     static bool isValidRating(double value);
     static bool isValidMarketValue(double valueM);
+    static bool isValidExpectedStat(double value);
     static bool isValidNonNegative(double value);
 
     bool isValid() const;
@@ -39,6 +40,8 @@ struct Player {
     bool setMarketValueChecked(double valueM);
     bool setGoalsChecked(long long rawGoals);
     bool setAssistsChecked(long long rawAssists);
+    bool setXGChecked(double value);
+    bool setXAChecked(double value);
     bool setXgChecked(double value);
     bool setXaChecked(double value);
     bool setMinutesChecked(int value);

@@ -19,6 +19,7 @@ public:
     const std::vector<Player>& sort(SortField field,
                                     SortOrder order = SortOrder::Ascending);
     const std::vector<Player>& reset();
+    bool updatePlayerRating(long long playerId, double rating);
 
     CommandParseResult executeText(const QString& input);
     PlayerComparisonResult comparePlayers(long long firstId, long long secondId) const;

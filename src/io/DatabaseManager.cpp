@@ -89,6 +89,7 @@ bool readOptionalDoubleAttr(const QXmlStreamAttributes& attrs,
                             bool requireNonNegative,
                             QString* errorMsg) {
     if (!attrs.hasAttribute(name)) {
+        outValue = 0.0;
         return true;
     }
     if (!readDoubleAttr(attrs, name, outValue, errorMsg)) {
@@ -291,6 +292,8 @@ bool DatabaseManager::loadFromFile(const QString& filePath, LeagueRepository& ou
             long long rawAssists = 0;
             double rawRating = 0.0;
             double rawValue = 0.0;
+            double rawXG = 0.0;
+            double rawXA = 0.0;
 
             if (!readLongAttr(attrs, "id", rawId, errorMsg) ||
                 !readUIntAttr(attrs, "photoCode", p.photoCode, errorMsg) ||
@@ -299,6 +302,8 @@ bool DatabaseManager::loadFromFile(const QString& filePath, LeagueRepository& ou
                 !readDoubleAttr(attrs, "marketValueM", rawValue, errorMsg) ||
                 !readLongAttr(attrs, "goals", rawGoals, errorMsg) ||
                 !readLongAttr(attrs, "assists", rawAssists, errorMsg) ||
+                !readOptionalDoubleAttr(attrs, "xG", rawXG, true, errorMsg) ||
+                !readOptionalDoubleAttr(attrs, "xA", rawXA, true, errorMsg) ||
                 !readBoolAttr(attrs, "favorite", p.isFavorite, errorMsg)) {
                 return false;
             }
@@ -325,6 +330,8 @@ bool DatabaseManager::loadFromFile(const QString& filePath, LeagueRepository& ou
                 !p.setMarketValueChecked(rawValue) ||
                 !p.setGoalsChecked(rawGoals) ||
                 !p.setAssistsChecked(rawAssists) ||
+                !p.setXGChecked(rawXG) ||
+                !p.setXAChecked(rawXA) ||
                 !p.isValid()) {
                 if (errorMsg) {
                     *errorMsg = QString("Некорректные данные игрока '%1' (id=%2).").arg(p.name).arg(rawId);

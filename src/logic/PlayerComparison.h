@@ -15,6 +15,8 @@ struct PlayerComparison {
     int goalsDifference;
     int assistsDifference;
     int goalContributionsDifference;
+    double xGDifference;
+    double xADifference;
 };
 
 using PlayerComparisonResult = std::variant<PlayerComparison, QString>;

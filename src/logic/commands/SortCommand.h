@@ -2,7 +2,7 @@
 
 #include "logic/ICommand.h"
 
-enum class SortField { Name, Rating, MarketValue, Goals, Assists };
+enum class SortField { Name, Rating, MarketValue, Goals, Assists, XG, XA };
 enum class SortOrder { Ascending, Descending };
 
 class SortCommand : public ICommand {

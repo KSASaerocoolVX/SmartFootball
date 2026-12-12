@@ -53,6 +53,12 @@ std::vector<Player> SortCommand::execute(const std::vector<Player>& players) con
     case SortField::Assists:
         sortBy(&Player::assists);
         break;
+    case SortField::XG:
+        sortBy(&Player::xG);
+        break;
+    case SortField::XA:
+        sortBy(&Player::xA);
+        break;
     default:
         throw std::invalid_argument("Invalid sort field");
     }

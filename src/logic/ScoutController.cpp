@@ -4,6 +4,7 @@
 #include "logic/commands/FindCommand.h"
 
 #include <stdexcept>
+#include <algorithm>
 #include <utility>
 
 ScoutController::ScoutController(std::vector<Player> players)
@@ -41,6 +42,29 @@ const std::vector<Player>& ScoutController::sort(SortField field, SortOrder orde
 const std::vector<Player>& ScoutController::reset() {
     m_players = m_originalPlayers;
     return m_players;
+}
+
+bool ScoutController::updatePlayerRating(long long playerId, double rating) {
+    if (!Player::isValidId(playerId) || !Player::isValidRating(rating)) {
+        return false;
+    }
+
+    const auto update = [playerId, rating](std::vector<Player>& players) {
+        const auto it = std::find_if(players.begin(), players.end(), [playerId](const Player& player) {
+            return player.id == static_cast<unsigned int>(playerId);
+        });
+        if (it == players.end()) {
+            return false;
+        }
+        it->rating = rating;
+        return true;
+    };
+
+    if (!update(m_originalPlayers)) {
+        return false;
+    }
+    update(m_players);
+    return true;
 }
 
 CommandParseResult ScoutController::executeText(const QString& input) {

@@ -15,7 +15,7 @@
 
 namespace {
 
-enum Column { ColName, ColTeam, ColPosition, ColRating, ColValue, ColGoals, ColAssists, ColTotal };
+enum Column { ColName, ColTeam, ColPosition, ColRating, ColValue, ColGoals, ColAssists, ColXG, ColXA, ColTotal };
 
 QTableWidgetItem* makeItem(const QString& text, Qt::Alignment align = Qt::AlignCenter) {
     auto* item = new QTableWidgetItem(text);
@@ -42,6 +42,8 @@ int columnForField(SortField field) {
     case SortField::MarketValue: return ColValue;
     case SortField::Goals: return ColGoals;
     case SortField::Assists: return ColAssists;
+    case SortField::XG: return ColXG;
+    case SortField::XA: return ColXA;
     }
     return ColRating;
 }
@@ -53,6 +55,8 @@ std::optional<SortField> fieldForColumn(int column) {
     case ColValue: return SortField::MarketValue;
     case ColGoals: return SortField::Goals;
     case ColAssists: return SortField::Assists;
+    case ColXG: return SortField::XG;
+    case ColXA: return SortField::XA;
     default: return std::nullopt;
     }
 }
@@ -112,6 +116,8 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     m_sortFieldBox->addItem("Стоимость", static_cast<int>(SortField::MarketValue));
     m_sortFieldBox->addItem("Голы", static_cast<int>(SortField::Goals));
     m_sortFieldBox->addItem("Ассисты", static_cast<int>(SortField::Assists));
+    m_sortFieldBox->addItem("xG", static_cast<int>(SortField::XG));
+    m_sortFieldBox->addItem("xA", static_cast<int>(SortField::XA));
     m_sortFieldBox->addItem("Имя", static_cast<int>(SortField::Name));
     m_sortFieldBox->addItem("Исходный порядок");
 
@@ -140,9 +146,9 @@ ScoutingPage::ScoutingPage(const std::vector<Team>& teams,
     m_commandInput->setToolTip("find имя · filter team=1 position=MID · sort field=rating order=desc · reset");
 
     // --- Таблица игроков ---
-    m_table = new QTableWidget(0, 8, card);
+    m_table = new QTableWidget(0, 10, card);
     m_table->setHorizontalHeaderLabels(
-        {"Игрок", "Клуб", "Поз.", "Рейтинг", "Стоимость", "Голы", "Ассисты", "Г+А"});
+        {"Игрок", "Клуб", "Поз.", "Рейтинг", "Стоимость", "Голы", "Ассисты", "xG", "xA", "Г+А"});
     m_table->verticalHeader()->setVisible(false);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -356,6 +362,8 @@ void ScoutingPage::fillTable() {
         m_table->setItem(row, ColValue, makeItem(player.formattedMarketValue()));
         m_table->setItem(row, ColGoals, makeItem(QString::number(player.goals)));
         m_table->setItem(row, ColAssists, makeItem(QString::number(player.assists)));
+        m_table->setItem(row, ColXG, makeItem(QString::number(player.xG, 'f', 2)));
+        m_table->setItem(row, ColXA, makeItem(QString::number(player.xA, 'f', 2)));
         m_table->setItem(row, ColTotal, makeItem(QString::number(player.goalContributions())));
     }
 

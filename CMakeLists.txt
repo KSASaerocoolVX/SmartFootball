@@ -36,6 +36,8 @@ add_executable(smartfootball
     src/main.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
+    src/ui/ComparePage.h
+    src/ui/ComparePage.cpp
     src/ui/DemoData.h
     src/ui/DemoData.cpp
     src/ui/LeaguePage.h

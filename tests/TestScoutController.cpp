@@ -9,10 +9,10 @@ namespace {
 
 std::vector<Player> samplePlayers() {
     return {
-        {1, 0, QStringLiteral("Mohamed Salah"), 2, QStringLiteral("MID"), 8.5, 65.0, 10, 4, false},
-        {2, 0, QStringLiteral("Bukayo Saka"), 1, QStringLiteral("MID"), 8.0, 120.0, 7, 9, false},
-        {3, 0, QStringLiteral("William Saliba"), 1, QStringLiteral("DEF"), 7.5, 80.0, 2, 1, false},
-        {4, 0, QStringLiteral("Александр Исак"), 3, QStringLiteral("FWD"), 9.0, 95.0, 15, 2, false}
+        {1, 0, QStringLiteral("Mohamed Salah"), 2, QStringLiteral("MID"), 8.5, 65.0, 10, 4, false, 3.0, 4.0},
+        {2, 0, QStringLiteral("Bukayo Saka"), 1, QStringLiteral("MID"), 8.0, 120.0, 7, 9, false, 2.0, 5.0},
+        {3, 0, QStringLiteral("William Saliba"), 1, QStringLiteral("DEF"), 7.5, 80.0, 2, 1, false, 1.0, 1.0},
+        {4, 0, QStringLiteral("Александр Исак"), 3, QStringLiteral("FWD"), 9.0, 95.0, 15, 2, false, 4.0, 2.0}
     };
 }
 
@@ -34,6 +34,7 @@ private slots:
     void appliesGraphicalFiltersAndResets();
     void sortsByAllFields_data();
     void sortsByAllFields();
+    void updatesRatingAndKeepsItAfterReset();
     void preservesTiesAndPlacesNanLast();
     void executesTextSequenceFromOriginal();
     void preservesResultOnInvalidCommand();
@@ -80,6 +81,7 @@ void TestScoutController::sortsByAllFields_data() {
     QTest::newRow("goals-desc") << QStringLiteral("goals") << QStringLiteral("desc") << QList<unsigned int>({4, 1, 2, 3});
     QTest::newRow("assists-asc") << QStringLiteral("assists") << QStringLiteral("asc") << QList<unsigned int>({3, 4, 1, 2});
     QTest::newRow("assists-desc") << QStringLiteral("assists") << QStringLiteral("desc") << QList<unsigned int>({2, 1, 4, 3});
+    QTest::newRow("xg-asc") << QStringLiteral("xg") << QStringLiteral("asc") << QList<unsigned int>({3, 2, 1, 4});
 }
 
 void TestScoutController::sortsByAllFields() {
@@ -90,6 +92,17 @@ void TestScoutController::sortsByAllFields() {
     const auto result = controller.executeText(QStringLiteral("sort field=%1 order=%2").arg(field, direction));
     QVERIFY(std::holds_alternative<ParsedCommand>(result));
     QCOMPARE(playerIds(controller), expected);
+}
+
+void TestScoutController::updatesRatingAndKeepsItAfterReset() {
+    ScoutController controller(samplePlayers());
+    QVERIFY(controller.updatePlayerRating(2, 9.4));
+    QCOMPARE(controller.players()[1].rating, 9.4);
+    controller.filter(1);
+    controller.reset();
+    QCOMPARE(controller.players()[1].rating, 9.4);
+    QVERIFY(!controller.updatePlayerRating(999, 8.0));
+    QVERIFY(!controller.updatePlayerRating(2, -1.0));
 }
 
 void TestScoutController::preservesTiesAndPlacesNanLast() {

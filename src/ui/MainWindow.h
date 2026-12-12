@@ -17,8 +17,8 @@ class ScoutingPage;
  *
  * Окно хранит базу лиги (LeagueRepository) и выбранного игрока, страницы получают
  * данные от окна и сообщают о действиях сигналами.
- * Неделя 3: League, Scouting с быстрым отчётом и Player Profile работают,
- * Compare и Shortlist пока заглушки.
+ * League, Scouting, Player Profile и Compare подключены к общей модели;
+ * Shortlist остаётся отдельным разделом приложения.
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT
