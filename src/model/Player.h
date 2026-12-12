@@ -16,11 +16,14 @@ struct Player {
     unsigned short goals = 0;
     unsigned short assists = 0;
     bool isFavorite = false;
+    double xG = 0.0;
+    double xA = 0.0;
 
     static bool isValidId(long long rawId);
     static bool isValidPosition(const QString& pos);
     static bool isValidRating(double value);
     static bool isValidMarketValue(double valueM);
+    static bool isValidExpectedStat(double value);
 
     bool isValid() const;
     bool setIdChecked(long long rawId);
@@ -28,6 +31,8 @@ struct Player {
     bool setMarketValueChecked(double valueM);
     bool setGoalsChecked(long long rawGoals);
     bool setAssistsChecked(long long rawAssists);
+    bool setXGChecked(double value);
+    bool setXAChecked(double value);
     void resetGoalkeeperGoals();
 
     QString formattedMarketValue() const;

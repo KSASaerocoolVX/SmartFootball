@@ -11,6 +11,7 @@ private slots:
     void filter_data();
     void filter();
     void sort();
+    void sortExpectedGoalsAndAssists();
     void reset();
     void rejectsInvalidInput_data();
     void rejectsInvalidInput();
@@ -68,6 +69,22 @@ void TestCommandParser::sort() {
     QVERIFY(request);
     QCOMPARE(request->field, SortField::MarketValue);
     QCOMPARE(request->order, SortOrder::Descending);
+}
+
+void TestCommandParser::sortExpectedGoalsAndAssists() {
+    const auto xg = CommandParser::parse(QStringLiteral("sort field=xg order=asc"));
+    QVERIFY(std::holds_alternative<ParsedCommand>(xg));
+    const auto* xgRequest = std::get_if<SortRequest>(&std::get<ParsedCommand>(xg));
+    QVERIFY(xgRequest);
+    QCOMPARE(xgRequest->field, SortField::XG);
+    QCOMPARE(xgRequest->order, SortOrder::Ascending);
+
+    const auto xa = CommandParser::parse(QStringLiteral("sort field=xA order=desc"));
+    QVERIFY(std::holds_alternative<ParsedCommand>(xa));
+    const auto* xaRequest = std::get_if<SortRequest>(&std::get<ParsedCommand>(xa));
+    QVERIFY(xaRequest);
+    QCOMPARE(xaRequest->field, SortField::XA);
+    QCOMPARE(xaRequest->order, SortOrder::Descending);
 }
 
 void TestCommandParser::reset() {

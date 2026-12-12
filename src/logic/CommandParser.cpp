@@ -115,11 +115,15 @@ CommandParseResult parseSort(const QStringList& arguments) {
         {QStringLiteral("rating"), SortField::Rating},
         {QStringLiteral("marketValue"), SortField::MarketValue},
         {QStringLiteral("goals"), SortField::Goals},
-        {QStringLiteral("assists"), SortField::Assists}
+        {QStringLiteral("assists"), SortField::Assists},
+        {QStringLiteral("xG"), SortField::XG},
+        {QStringLiteral("xg"), SortField::XG},
+        {QStringLiteral("xA"), SortField::XA},
+        {QStringLiteral("xa"), SortField::XA}
     };
     const auto selectedField = fields.constFind(parameters.value(field));
     if (selectedField == fields.cend()) {
-        return QStringLiteral("Допустимые поля сортировки: name, rating, marketValue, goals и assists.");
+        return QStringLiteral("Допустимые поля сортировки: name, rating, marketValue, goals, assists, xG и xA.");
     }
     const QString direction = parameters.value(order);
     if (direction != QStringLiteral("asc") && direction != QStringLiteral("desc")) {

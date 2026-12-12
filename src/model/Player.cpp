@@ -21,6 +21,10 @@ bool Player::isValidMarketValue(double valueM) {
     return std::isfinite(valueM) && valueM >= 0.0;
 }
 
+bool Player::isValidExpectedStat(double value) {
+    return std::isfinite(value) && value >= 0.0;
+}
+
 bool Player::isValid() const {
     const bool gkGoalsOk = (position.trimmed().toUpper() != "GK") || (goals == 0);
     return isValidId(id) &&
@@ -30,6 +34,8 @@ bool Player::isValid() const {
            isValidPosition(position) &&
            isValidRating(rating) &&
            isValidMarketValue(marketValueM) &&
+           isValidExpectedStat(xG) &&
+           isValidExpectedStat(xA) &&
            goals < std::numeric_limits<unsigned short>::max() &&
            assists < std::numeric_limits<unsigned short>::max() &&
            gkGoalsOk;
@@ -79,6 +85,22 @@ bool Player::setAssistsChecked(long long rawAssists) {
     return true;
 }
 
+bool Player::setXGChecked(double value) {
+    if (!isValidExpectedStat(value)) {
+        return false;
+    }
+    xG = value;
+    return true;
+}
+
+bool Player::setXAChecked(double value) {
+    if (!isValidExpectedStat(value)) {
+        return false;
+    }
+    xA = value;
+    return true;
+}
+
 void Player::resetGoalkeeperGoals() {
     if (position.trimmed().toUpper() == "GK") {
         goals = 0;
@@ -94,7 +116,7 @@ unsigned int Player::goalContributions() const {
 }
 
 int Player::overallIndexStub() const {
-    // Заглушка: позже учесть xG, xA и минуты
-    const double clamped = std::clamp(rating, 0.0, 10.0);
-    return static_cast<int>(std::round((clamped / 10.0) * 100.0));
+    const double clampedRating = std::clamp(rating, 0.0, 10.0);
+    const double expectedContribution = std::clamp((xG + xA) / 2.0, 0.0, 10.0);
+    return static_cast<int>(std::round((clampedRating * 0.8 + expectedContribution * 0.2) * 10.0));
 }

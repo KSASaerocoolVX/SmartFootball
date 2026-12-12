@@ -11,8 +11,8 @@ class ScoutingPage;
 /**
  * @brief Main SmartFootball window: left navigation rail + stacked pages.
  *
- * Week 2: League and Scouting pages are real (catalog of clubs and players),
- * the other sections are still placeholders.
+ * League, Scouting and Compare pages are connected to the shared model and
+ * controller; the remaining sections are intentionally outside this module.
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT

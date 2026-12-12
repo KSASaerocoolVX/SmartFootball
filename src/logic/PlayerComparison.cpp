@@ -33,6 +33,8 @@ PlayerComparisonResult comparePlayersById(const std::vector<Player>& players,
         first->marketValueM - second->marketValueM,
         static_cast<int>(first->goals) - static_cast<int>(second->goals),
         static_cast<int>(first->assists) - static_cast<int>(second->assists),
-        static_cast<int>(first->goalContributions()) - static_cast<int>(second->goalContributions())
+        static_cast<int>(first->goalContributions()) - static_cast<int>(second->goalContributions()),
+        first->xG - second->xG,
+        first->xA - second->xA
     };
 }

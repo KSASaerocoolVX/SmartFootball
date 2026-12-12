@@ -18,6 +18,8 @@ classDiagram
         +double marketValueM
         +int goals
         +int assists
+        +double xG
+        +double xA
         +bool isFavorite
     }
 
@@ -45,12 +47,21 @@ classDiagram
         +paintEvent(event) void
     }
 
+    class ComparePage {
+        -ScoutController m_scout
+        -Player[] m_players
+        +refreshComparison() void
+    }
+
     LeagueRepository --> Team
     LeagueRepository --> Player
     MainWindow --> LeagueRepository
     MainWindow --> PlayerCardWidget
     MainWindow --> DatabaseManager
     PlayerCardWidget --> Player
+    MainWindow --> ComparePage
+    ComparePage --> ScoutController
+    ComparePage --> Player
 ```
 
 `+` — `public` (открытые поля/методы), `-` — `private` (закрытые поля/методы).

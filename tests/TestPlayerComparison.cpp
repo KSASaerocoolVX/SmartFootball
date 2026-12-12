@@ -6,8 +6,8 @@
 
 namespace {
 
-const Player first{1, 21, QStringLiteral("Saka"), 1, QStringLiteral("MID"), 8.0, 150.0, 5, 4, true};
-const Player second{2, 22, QStringLiteral("Haaland"), 3, QStringLiteral("FWD"), 8.5, 200.0, 9, 1, false};
+const Player first{1, 21, QStringLiteral("Saka"), 1, QStringLiteral("MID"), 8.0, 150.0, 5, 4, true, 6.25, 4.75};
+const Player second{2, 22, QStringLiteral("Haaland"), 3, QStringLiteral("FWD"), 8.5, 200.0, 9, 1, false, 8.10, 1.35};
 
 }  // namespace
 
@@ -43,6 +43,8 @@ void TestPlayerComparison::returnsBothPlayersAndSignedDifferences() {
     QCOMPARE(comparison->goalsDifference, -4);
     QCOMPARE(comparison->assistsDifference, 3);
     QCOMPARE(comparison->goalContributionsDifference, -1);
+    QCOMPARE(comparison->xGDifference, -1.85);
+    QCOMPARE(comparison->xADifference, 3.4);
 
     const auto reversed = comparePlayersById({first, second}, second.id, first.id);
     QVERIFY(std::holds_alternative<PlayerComparison>(reversed));

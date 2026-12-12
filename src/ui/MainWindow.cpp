@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 
 #include "io/DatabaseManager.h"
+#include "ui/ComparePage.h"
 #include "ui/DemoData.h"
 #include "ui/LeaguePage.h"
 #include "ui/ScoutingPage.h"
@@ -94,6 +95,7 @@ void MainWindow::setupUi() {
 
     auto* leaguePage = new LeaguePage(teams, players, m_pages);
     m_scoutingPage = new ScoutingPage(teams, players, m_pages);
+    auto* comparePage = new ComparePage(teams, players, m_pages);
 
     struct NavSection {
         QString label;
@@ -103,7 +105,7 @@ void MainWindow::setupUi() {
         {"League", leaguePage},
         {"Scouting", m_scoutingPage},
         {"Player Profile", createSectionPage("Player Profile", "Планируется карточка игрока.", m_pages)},
-        {"Compare", createSectionPage("Compare", "Планируется сравнение игроков.", m_pages)},
+        {"Compare", comparePage},
         {"Shortlist", createSectionPage("Shortlist", "Планируется список избранного.", m_pages)}
     };
 
@@ -147,7 +149,7 @@ void MainWindow::setupUi() {
     topHBox->setContentsMargins(18, 8, 18, 8);
     auto* headerTitle = new QLabel("SmartFootball", topBar);
     headerTitle->setObjectName("headerTitle");
-    auto* weekBadge = new QLabel("Week 3 Prototype", topBar);
+    auto* weekBadge = new QLabel("Week 4 Integration", topBar);
     weekBadge->setObjectName("weekBadge");
     topHBox->addWidget(headerTitle);
     topHBox->addStretch(1);
