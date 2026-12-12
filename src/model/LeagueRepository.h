@@ -10,7 +10,8 @@ enum class PlayerSortField {
     RatingDesc,
     MarketValueDesc,
     GoalsDesc,
-    AssistsDesc
+    AssistsDesc,
+    XgDesc
 };
 
 struct PlayerFilter {
@@ -20,9 +21,7 @@ struct PlayerFilter {
     QString searchQuery;
 };
 
-/**
- * @brief Хранилище команд и игроков лиги на базе STL.
- */
+// Хранилище клубов и игроков (STL)
 class LeagueRepository {
 public:
     const QString& leagueName() const { return m_leagueName; }
@@ -47,6 +46,7 @@ public:
     const Team* findTeamById(unsigned int teamId) const;
     Team* findTeamById(unsigned int teamId);
     const Team* findTeamByShortName(const QString& shortName) const;
+    std::vector<Team> sortedTeamsByPosition() const;
 
     const Player* findPlayerById(unsigned int playerId) const;
     Player* findPlayerById(unsigned int playerId);
@@ -55,6 +55,13 @@ public:
     std::vector<Player> filteredPlayers() const;
     std::vector<Player> filteredAndSortedPlayers() const;
 
+    bool toggleFavorite(unsigned int playerId);
+    bool updatePlayerValuation(unsigned int playerId,
+                               double rating,
+                               double marketValueM,
+                               const QString& note);
+
+    int playerCountForTeam(unsigned int teamId) const;
     int favoriteCount() const;
     double totalSquadMarketValue(unsigned int teamId = 0) const;
     double averageRating(unsigned int teamId = 0) const;

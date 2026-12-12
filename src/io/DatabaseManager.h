@@ -4,9 +4,7 @@
 
 #include <QString>
 
-/**
- * @brief Чтение и запись базы данных лиги в формате XML.
- */
+// Чтение и запись базы XML
 class DatabaseManager {
 public:
     static QString resolveDefaultDatabasePath();

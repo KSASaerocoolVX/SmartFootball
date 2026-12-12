@@ -16,6 +16,8 @@ add_library(smartfootball_core STATIC
     src/model/Team.cpp
     src/model/LeagueRepository.cpp
     src/io/DatabaseManager.cpp
+    src/io/LiveFeedFetcher.h
+    src/io/LiveFeedFetcher.cpp
     src/logic/CommandParser.cpp
     src/logic/PlayerComparison.cpp
     src/logic/ScoutController.cpp
@@ -25,6 +27,10 @@ add_library(smartfootball_core STATIC
 )
 target_include_directories(smartfootball_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(smartfootball_core PUBLIC Qt5::Core)
+
+if(WIN32)
+    target_link_libraries(smartfootball_core PUBLIC wininet)
+endif()
 
 add_executable(smartfootball
     src/main.cpp
@@ -38,12 +44,22 @@ add_executable(smartfootball
     src/ui/LeaguePage.cpp
     src/ui/ScoutingPage.h
     src/ui/ScoutingPage.cpp
+    src/ui/FmStyle.h
+    src/ui/FmStyle.cpp
+    src/ui/PlayerProfileWidget.h
+    src/ui/PlayerProfileWidget.cpp
+    src/ui/FmAnalyticsWidget.h
+    src/ui/FmAnalyticsWidget.cpp
+    src/ui/PlayerProfilePage.h
+    src/ui/PlayerProfilePage.cpp
 )
 
 target_link_libraries(smartfootball PRIVATE
     smartfootball_core
     Qt5::Widgets
 )
+
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/data DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -54,5 +70,11 @@ if(BUILD_TESTING)
         target_link_libraries(${test_name} PRIVATE smartfootball_core Qt5::Test)
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
-    set_tests_properties(TestDatabaseManager PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    add_executable(TestWeek3ModelIo tests/TestModelAndIoWeek3.cpp)
+    target_link_libraries(TestWeek3ModelIo PRIVATE smartfootball_core Qt5::Test)
+    add_test(NAME TestWeek3ModelIo COMMAND TestWeek3ModelIo)
+
+    set_tests_properties(TestDatabaseManager TestWeek3ModelIo
+        PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

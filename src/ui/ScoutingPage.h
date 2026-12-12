@@ -29,6 +29,15 @@ public:
     // Сбросить фильтры и показать игроков одного клуба.
     void showTeam(unsigned int teamId);
 
+    // Обновить данные игроков (например, после правки оценки), сохранив фильтры.
+    void setPlayers(const std::vector<Player>& players);
+
+signals:
+    // Выбрана строка игрока (окно показывает быстрый отчёт справа).
+    void playerSelected(unsigned int playerId);
+    // Двойной клик по строке игрока (окно открывает полный профиль).
+    void playerActivated(unsigned int playerId);
+
 private:
     void applyFilters();
     void resetFilters();
@@ -36,6 +45,7 @@ private:
     void sortByColumn(int column);
     void updateSortIndicator();
     void fillTable();
+    unsigned int playerIdAt(int row) const;
 
     ScoutController m_scout;
     std::map<unsigned int, QString> m_teamNames;

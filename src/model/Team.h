@@ -2,9 +2,7 @@
 
 #include <QString>
 
-/**
- * @brief Football club entity in the tracked league.
- */
+// Клуб лиги
 struct Team {
     unsigned int id = 0;
     unsigned int badgeCode = 0;
