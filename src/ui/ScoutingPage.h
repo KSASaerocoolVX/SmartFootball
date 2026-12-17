@@ -32,6 +32,9 @@ public:
     // Обновить данные игроков (например, после правки оценки), сохранив фильтры.
     void setPlayers(const std::vector<Player>& players);
 
+    // Полностью заменяет клубы и игроков (при загрузке из сети или XML).
+    void setData(const std::vector<Team>& teams, const std::vector<Player>& players);
+
 signals:
     // Выбрана строка игрока (окно показывает быстрый отчёт справа).
     void playerSelected(unsigned int playerId);

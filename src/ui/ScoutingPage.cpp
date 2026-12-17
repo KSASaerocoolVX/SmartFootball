@@ -331,6 +331,22 @@ void ScoutingPage::setPlayers(const std::vector<Player>& players) {
     applyFilters();
 }
 
+void ScoutingPage::setData(const std::vector<Team>& teams, const std::vector<Player>& players) {
+    m_teamNames.clear();
+    {
+        const QSignalBlocker teamBlocker(m_teamBox);
+        m_teamBox->clear();
+        m_teamBox->addItem("Все клубы", 0u);
+        for (const Team& team : teams) {
+            m_teamNames[team.id] = team.name;
+            m_teamBox->addItem(team.name, team.id);
+        }
+    }
+    m_scout.setPlayers(players);
+    m_totalPlayers = static_cast<int>(players.size());
+    resetFilters();
+}
+
 unsigned int ScoutingPage::playerIdAt(int row) const {
     const QTableWidgetItem* item = m_table->item(row, ColName);
     return item ? item->data(Qt::UserRole).toUInt() : 0;

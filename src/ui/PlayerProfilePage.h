@@ -2,6 +2,7 @@
 
 #include "model/Player.h"
 
+#include <QPixmap>
 #include <QWidget>
 #include <array>
 
@@ -26,6 +27,7 @@ public:
 
     // player == nullptr — игрок не выбран.
     void setPlayer(const Player* player, const QString& clubName);
+    void setPortrait(const QPixmap& portrait);
 
 signals:
     void favoriteToggled(unsigned int playerId);
@@ -33,6 +35,7 @@ signals:
 
 private:
     unsigned int m_playerId = 0;
+    QString m_currentPosition;
 
     QLabel* m_portraitLabel = nullptr;
     QLabel* m_positionLabel = nullptr;

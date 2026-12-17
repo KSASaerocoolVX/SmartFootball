@@ -197,12 +197,14 @@ PlayerProfilePage::PlayerProfilePage(QWidget* parent) : QWidget(parent) {
 
 void PlayerProfilePage::setPlayer(const Player* player, const QString& clubName) {
     m_playerId = player ? player->id : 0;
+    m_currentPosition = player ? player->position : QString();
     m_analytics->setPlayers(player);
     m_favoriteButton->setEnabled(player != nullptr);
     m_saveButton->setEnabled(player != nullptr);
     m_ratingSpin->setEnabled(player != nullptr);
     m_valueSpin->setEnabled(player != nullptr);
     m_noteEdit->setEnabled(player != nullptr);
+    m_portraitLabel->setPixmap(QPixmap());
 
     if (player == nullptr) {
         m_portraitLabel->setText("—");
@@ -248,4 +250,14 @@ void PlayerProfilePage::setPlayer(const Player* player, const QString& clubName)
     m_ratingSpin->setValue(player->rating);
     m_valueSpin->setValue(player->marketValueM);
     m_noteEdit->setPlainText(player->scoutNote);
+}
+
+void PlayerProfilePage::setPortrait(const QPixmap& portrait) {
+    if (!portrait.isNull()) {
+        m_portraitLabel->setPixmap(
+            portrait.scaled(m_portraitLabel->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        return;
+    }
+    m_portraitLabel->setPixmap(QPixmap());
+    m_portraitLabel->setText(m_currentPosition.isEmpty() ? QStringLiteral("—") : m_currentPosition);
 }

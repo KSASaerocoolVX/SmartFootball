@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 
 #include "io/DatabaseManager.h"
+#include "io/LiveFeedFetcher.h"
 #include "ui/ComparePage.h"
 #include "ui/DemoData.h"
 #include "ui/LeaguePage.h"
@@ -8,46 +9,41 @@
 #include "ui/PlayerProfileWidget.h"
 #include "ui/ScoutingPage.h"
 
+#include <QAbstractItemView>
 #include <QButtonGroup>
+#include <QComboBox>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMetaType>
+#include <QPixmap>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <vector>
 
 namespace {
 
-QWidget* createSectionPage(const QString& title,
-                           const QString& placeholderText,
-                           QWidget* parent) {
-    auto* page = new QWidget(parent);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(20, 18, 20, 18);
+QString leagueDisplayLabel(const QString& key) {
+    const QString k = key.trimmed().toLower();
+    if (k == QStringLiteral("epl")) return QStringLiteral("Premier League");
+    if (k == QStringLiteral("laliga")) return QStringLiteral("La Liga");
+    if (k == QStringLiteral("bundesliga")) return QStringLiteral("Bundesliga");
+    if (k == QStringLiteral("seriea")) return QStringLiteral("Serie A");
+    return key;
+}
 
-    auto* card = new QFrame(page);
-    card->setObjectName("card");
-    auto* cardLayout = new QVBoxLayout(card);
-    cardLayout->setContentsMargins(22, 20, 22, 20);
-    cardLayout->setSpacing(10);
-
-    auto* heading = new QLabel(title, card);
-    heading->setObjectName("pageTitle");
-
-    auto* body = new QLabel(placeholderText, card);
-    body->setObjectName("pageBody");
-    body->setWordWrap(true);
-
-    cardLayout->addWidget(heading);
-    cardLayout->addWidget(body);
-    cardLayout->addStretch(1);
-
-    layout->addWidget(card, 1);
-    return page;
+QTableWidgetItem* shortlistItem(const QString& text, Qt::Alignment align = Qt::AlignCenter) {
+    auto* item = new QTableWidgetItem(text);
+    item->setTextAlignment(align | Qt::AlignVCenter);
+    return item;
 }
 
 }  // namespace
@@ -58,9 +54,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 }
 
 void MainWindow::setupUi() {
+    qRegisterMetaType<std::vector<Team>>("std::vector<Team>");
+    qRegisterMetaType<std::vector<Player>>("std::vector<Player>");
+
     setWindowTitle("SmartFootball");
     resize(1280, 760);
     setMinimumSize(1100, 660);
+
+    m_fetcher = new LiveFeedFetcher(this);
 
     auto* central = new QWidget(this);
     auto* outerHBox = new QHBoxLayout(central);
@@ -99,21 +100,21 @@ void MainWindow::setupUi() {
     const auto teams = m_repository.teams();
     const auto players = m_repository.players();
 
-    auto* leaguePage = new LeaguePage(teams, players, m_pages);
+    m_leaguePage = new LeaguePage(teams, players, m_pages);
     m_profilePage = new PlayerProfilePage(m_pages);
     QWidget* scoutingArea = createScoutingArea(teams, players);
-    auto* comparePage = new ComparePage(teams, players, m_pages);
+    m_comparePage = new ComparePage(teams, players, m_pages);
 
     struct NavSection {
         QString label;
         QWidget* page;
     };
     const std::vector<NavSection> sections = {
-        {"League", leaguePage},
+        {"League", m_leaguePage},
         {"Scouting", scoutingArea},
         {"Player Profile", m_profilePage},
-        {"Compare", comparePage},
-        {"Shortlist", createSectionPage("Shortlist", "Планируется список избранного.", m_pages)}
+        {"Compare", m_comparePage},
+        {"Shortlist", createShortlistPage()}
     };
 
     for (int i = 0; i < static_cast<int>(sections.size()); ++i) {
@@ -132,7 +133,7 @@ void MainWindow::setupUi() {
     railVBox->addStretch(1);
 
     // Двойной клик по клубу в League -> его игроки в Scouting.
-    connect(leaguePage, &LeaguePage::teamActivated, this, [this](unsigned int teamId) {
+    connect(m_leaguePage, &LeaguePage::teamActivated, this, [this](unsigned int teamId) {
         m_scoutingPage->showTeam(teamId);
         openPage(PageScouting);
     });
@@ -162,35 +163,105 @@ void MainWindow::setupUi() {
     topBar->setFixedHeight(52);
     auto* topHBox = new QHBoxLayout(topBar);
     topHBox->setContentsMargins(18, 8, 18, 8);
+    topHBox->setSpacing(10);
     auto* headerTitle = new QLabel("SmartFootball", topBar);
     headerTitle->setObjectName("headerTitle");
-    auto* weekBadge = new QLabel("Week 4 Integration", topBar);
+
+    m_leagueBox = new QComboBox(topBar);
+    m_leagueBox->setMinimumWidth(150);
+    for (const QString& key : m_fetcher->availableLeagues()) {
+        m_leagueBox->addItem(leagueDisplayLabel(key), key);
+    }
+    const int activeLeagueIdx = m_leagueBox->findData(m_fetcher->endpoints().leagueKey);
+    if (activeLeagueIdx >= 0) {
+        m_leagueBox->setCurrentIndex(activeLeagueIdx);
+    }
+
+    m_syncButton = new QPushButton(QStringLiteral("Обновить из сети"), topBar);
+    m_syncButton->setObjectName("accentButton");
+    m_syncButton->setCursor(Qt::PointingHandCursor);
+    connect(m_syncButton, &QPushButton::clicked, this, &MainWindow::syncLiveLeague);
+
+    auto* weekBadge = new QLabel("Live + XML", topBar);
     weekBadge->setObjectName("weekBadge");
     topHBox->addWidget(headerTitle);
     topHBox->addStretch(1);
+    topHBox->addWidget(m_leagueBox);
+    topHBox->addWidget(m_syncButton);
     topHBox->addWidget(weekBadge);
 
     auto* statusBar = new QFrame(central);
     statusBar->setObjectName("footerBar");
     auto* statusHBox = new QHBoxLayout(statusBar);
     statusHBox->setContentsMargins(16, 4, 16, 4);
+    statusHBox->setSpacing(8);
     const QString databaseStatus = databaseLoaded
         ? QStringLiteral("XML-база загружена")
         : QStringLiteral("Не удалось загрузить XML. Показаны демо-данные");
-    auto* statusLbl = new QLabel(QStringLiteral("%1 · Клубов %2 · Игроков %3")
-                                    .arg(databaseStatus)
-                                    .arg(static_cast<int>(teams.size()))
-                                    .arg(static_cast<int>(players.size())), statusBar);
-    statusLbl->setObjectName("footerText");
-    statusLbl->setToolTip(databaseLoaded ? databasePath : loadError);
-    statusHBox->addWidget(statusLbl);
+    m_statusLabel = new QLabel(QStringLiteral("%1 · Клубов %2 · Игроков %3")
+                                   .arg(databaseStatus)
+                                   .arg(static_cast<int>(teams.size()))
+                                   .arg(static_cast<int>(players.size())), statusBar);
+    m_statusLabel->setObjectName("footerText");
+    m_statusLabel->setToolTip(databaseLoaded ? databasePath : loadError);
+    statusHBox->addWidget(m_statusLabel);
     statusHBox->addStretch(1);
-    if (databaseLoaded) {
-        auto* saveButton = new QPushButton(QStringLiteral("Сохранить XML…"), statusBar);
-        saveButton->setObjectName("secondaryButton");
-        connect(saveButton, &QPushButton::clicked, this, &MainWindow::saveDatabase);
-        statusHBox->addWidget(saveButton);
-    }
+
+    auto* loadButton = new QPushButton(QStringLiteral("Загрузить XML…"), statusBar);
+    loadButton->setObjectName("secondaryButton");
+    loadButton->setCursor(Qt::PointingHandCursor);
+    connect(loadButton, &QPushButton::clicked, this, &MainWindow::loadDatabase);
+    statusHBox->addWidget(loadButton);
+
+    auto* saveButton = new QPushButton(QStringLiteral("Сохранить XML…"), statusBar);
+    saveButton->setObjectName("secondaryButton");
+    saveButton->setCursor(Qt::PointingHandCursor);
+    connect(saveButton, &QPushButton::clicked, this, &MainWindow::saveDatabase);
+    statusHBox->addWidget(saveButton);
+
+    connect(m_fetcher, &LiveFeedFetcher::leagueDataReady, this,
+            [this](const QString& leagueName, const std::vector<Team>& newTeams, const std::vector<Player>& newPlayers) {
+                m_syncButton->setEnabled(true);
+                m_syncButton->setText(QStringLiteral("Обновить из сети"));
+                if (!m_repository.setData(newTeams, newPlayers)) {
+                    const QString err = QStringLiteral("Получены некорректные данные от источника.");
+                    m_statusLabel->setText(err);
+                    QMessageBox::warning(this, QStringLiteral("Обновление из сети"), err);
+                    return;
+                }
+                applyRepositoryData(QStringLiteral("Обновлено из сети (%1)").arg(leagueName));
+            });
+
+    connect(m_fetcher, &LiveFeedFetcher::fetchError, this, [this](const QString& error) {
+        m_syncButton->setEnabled(true);
+        m_syncButton->setText(QStringLiteral("Обновить из сети"));
+        m_statusLabel->setText(QStringLiteral("Ошибка загрузки: %1").arg(error));
+        QMessageBox::warning(this, QStringLiteral("Обновление из сети"), error);
+    });
+
+    connect(m_fetcher, &LiveFeedFetcher::portraitReady, this, [this](unsigned int photoCode, const QString& filePath) {
+        const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
+        if (!player || player->photoCode != photoCode) {
+            return;
+        }
+        const QPixmap pix(filePath);
+        if (!pix.isNull()) {
+            m_quickInspect->setPortrait(pix);
+            m_profilePage->setPortrait(pix);
+        }
+    });
+
+    connect(m_fetcher, &LiveFeedFetcher::badgeReady, this, [this](unsigned int badgeCode, const QString& filePath) {
+        const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
+        const Team* team = player ? m_repository.findTeamById(player->teamId) : nullptr;
+        if (!team || team->badgeCode != badgeCode) {
+            return;
+        }
+        const QPixmap pix(filePath);
+        if (!pix.isNull()) {
+            m_quickInspect->setClubBadge(pix);
+        }
+    });
 
     mainCol->addWidget(topBar);
     mainCol->addWidget(m_pages, 1);
@@ -200,6 +271,10 @@ void MainWindow::setupUi() {
     outerHBox->addLayout(mainCol, 1);
     setCentralWidget(central);
 
+    if (m_selectedPlayerId == 0 && !players.empty()) {
+        m_selectedPlayerId = players.front().id;
+    }
+    refreshShortlist();
     refreshPlayerViews();
 }
 
@@ -236,8 +311,53 @@ void MainWindow::selectPlayer(unsigned int playerId) {
     refreshPlayerViews();
 }
 
+QWidget* MainWindow::createShortlistPage() {
+    auto* page = new QWidget(m_pages);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(20, 18, 20, 18);
+
+    auto* card = new QFrame(page);
+    card->setObjectName("card");
+    auto* cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(22, 20, 22, 20);
+    cardLayout->setSpacing(10);
+
+    auto* title = new QLabel(QStringLiteral("Shortlist"), card);
+    title->setObjectName("pageTitle");
+    m_shortlistHint = new QLabel(card);
+    m_shortlistHint->setObjectName("pageBody");
+
+    m_shortlistTable = new QTableWidget(0, 6, card);
+    m_shortlistTable->setHorizontalHeaderLabels(
+        {QStringLiteral("Игрок"), QStringLiteral("Клуб"), QStringLiteral("Поз."),
+         QStringLiteral("Рейтинг"), QStringLiteral("Стоимость"), QStringLiteral("Заметка")});
+    m_shortlistTable->verticalHeader()->setVisible(false);
+    m_shortlistTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_shortlistTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_shortlistTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_shortlistTable->setAlternatingRowColors(true);
+    m_shortlistTable->setShowGrid(false);
+    m_shortlistTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_shortlistTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+
+    connect(m_shortlistTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        const QTableWidgetItem* item = m_shortlistTable->item(row, 0);
+        if (item != nullptr) {
+            selectPlayer(item->data(Qt::UserRole).toUInt());
+            openPage(PageProfile);
+        }
+    });
+
+    cardLayout->addWidget(title);
+    cardLayout->addWidget(m_shortlistHint);
+    cardLayout->addWidget(m_shortlistTable, 1);
+    layout->addWidget(card, 1);
+    return page;
+}
+
 void MainWindow::toggleFavorite(unsigned int playerId) {
     if (m_repository.toggleFavorite(playerId)) {
+        refreshShortlist();
         refreshPlayerViews();
     }
 }
@@ -249,22 +369,121 @@ void MainWindow::saveValuation(unsigned int playerId, double rating, double mark
                                             "стоимость — не меньше 0."));
         return;
     }
-    // Таблица Scouting должна показать новый рейтинг и стоимость.
+    // Обновляем таблицы League, Scouting, Compare и Shortlist после правки оценки.
+    m_leaguePage->setData(m_repository.teams(), m_repository.players());
     m_scoutingPage->setPlayers(m_repository.players());
+    m_comparePage->setData(m_repository.teams(), m_repository.players());
+    refreshShortlist();
     refreshPlayerViews();
 }
 
 void MainWindow::refreshPlayerViews() {
     const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
     const QString club = player ? teamName(player->teamId) : QString();
+    m_quickInspect->setPortrait(QPixmap());
+    m_quickInspect->setClubBadge(QPixmap());
+    m_profilePage->setPortrait(QPixmap());
+
     m_quickInspect->setPlayer(player, club);
     m_openProfileButton->setEnabled(player != nullptr);
     m_profilePage->setPlayer(player, club);
+
+    if (player && m_fetcher) {
+        if (player->photoCode > 0) {
+            m_fetcher->requestPortrait(player->photoCode);
+        }
+        if (const Team* team = m_repository.findTeamById(player->teamId); team && team->badgeCode > 0) {
+            m_fetcher->requestTeamBadge(team->badgeCode);
+        }
+    }
+}
+
+void MainWindow::refreshShortlist() {
+    if (!m_shortlistTable) {
+        return;
+    }
+    std::vector<Player> favs;
+    for (const Player& player : m_repository.players()) {
+        if (player.isFavorite) {
+            favs.push_back(player);
+        }
+    }
+
+    m_shortlistTable->setRowCount(static_cast<int>(favs.size()));
+    for (int row = 0; row < static_cast<int>(favs.size()); ++row) {
+        const Player& player = favs[row];
+        auto* nameItem = shortlistItem(player.displayFullName(), Qt::AlignLeft);
+        nameItem->setData(Qt::UserRole, player.id);
+
+        m_shortlistTable->setItem(row, 0, nameItem);
+        m_shortlistTable->setItem(row, 1, shortlistItem(teamName(player.teamId), Qt::AlignLeft));
+        m_shortlistTable->setItem(row, 2, shortlistItem(player.position));
+        m_shortlistTable->setItem(row, 3, shortlistItem(QString::number(player.rating, 'f', 2)));
+        m_shortlistTable->setItem(row, 4, shortlistItem(player.formattedMarketValue()));
+        m_shortlistTable->setItem(row, 5, shortlistItem(player.scoutNote.isEmpty() ? QStringLiteral("—") : player.scoutNote, Qt::AlignLeft));
+    }
+
+    m_shortlistHint->setText(favs.empty()
+        ? QStringLiteral("Список избранного пуст. Отметьте звёздочку в карточке игрока.")
+        : QStringLiteral("В шорт-листе игроков: %1. Двойной клик открывает полный профиль.").arg(static_cast<int>(favs.size())));
 }
 
 QString MainWindow::teamName(unsigned int teamId) const {
     const Team* team = m_repository.findTeamById(teamId);
     return team ? team->name : QStringLiteral("—");
+}
+
+void MainWindow::syncLiveLeague() {
+    if (!m_fetcher || m_fetcher->isSyncing()) {
+        return;
+    }
+    QString err;
+    const QString leagueKey = m_leagueBox->currentData().toString();
+    if (!m_fetcher->selectLeague(leagueKey, &err)) {
+        QMessageBox::warning(this, QStringLiteral("Выбор лиги"), err);
+        return;
+    }
+    m_syncButton->setEnabled(false);
+    m_syncButton->setText(QStringLiteral("Загрузка…"));
+    m_statusLabel->setText(QStringLiteral("Загрузка %1 из сети…").arg(m_leagueBox->currentText()));
+    m_fetcher->fetchLiveLeagueData();
+}
+
+void MainWindow::loadDatabase() {
+    const QString startDir = QDir(QStringLiteral("data")).exists() ? QStringLiteral("data") : QString();
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Загрузить базу лиги"),
+                                                      startDir, QStringLiteral("Файлы XML (*.xml)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    LeagueRepository loaded;
+    QString error;
+    if (!DatabaseManager::loadFromFile(path, loaded, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Ошибка загрузки XML"), error);
+        return;
+    }
+    m_repository = loaded;
+    applyRepositoryData(QStringLiteral("Загружено из XML (%1)").arg(QFileInfo(path).fileName()), path);
+}
+
+void MainWindow::applyRepositoryData(const QString& statusText, const QString& tooltip) {
+    const auto& teams = m_repository.teams();
+    const auto& players = m_repository.players();
+
+    m_leaguePage->setData(teams, players);
+    m_scoutingPage->setData(teams, players);
+    m_comparePage->setData(teams, players);
+
+    if (m_repository.findPlayerById(m_selectedPlayerId) == nullptr) {
+        m_selectedPlayerId = players.empty() ? 0 : players.front().id;
+    }
+    m_statusLabel->setText(QStringLiteral("%1 · Клубов %2 · Игроков %3")
+                               .arg(statusText)
+                               .arg(static_cast<int>(teams.size()))
+                               .arg(static_cast<int>(players.size())));
+    m_statusLabel->setToolTip(tooltip);
+    refreshShortlist();
+    refreshPlayerViews();
 }
 
 void MainWindow::saveDatabase() {

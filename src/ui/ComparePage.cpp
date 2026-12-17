@@ -6,6 +6,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStringList>
 #include <QAbstractItemView>
 #include <QTableWidget>
@@ -28,11 +29,7 @@ QString number(double value) {
 ComparePage::ComparePage(const std::vector<Team>& teams,
                          const std::vector<Player>& players,
                          QWidget* parent)
-    : QWidget(parent), m_scout(players) {
-    for (const Team& team : teams) {
-        m_teamNames.insert({team.id, team.name});
-    }
-
+    : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 18, 20, 18);
 
@@ -56,15 +53,6 @@ ComparePage::ComparePage(const std::vector<Team>& teams,
     m_secondBox = new QComboBox(card);
     m_secondBox->setObjectName("compareSecondPlayer");
     m_secondBox->setAccessibleName(QStringLiteral("Второй игрок для сравнения"));
-
-    for (const Player& player : players) {
-        const QString label = QStringLiteral("%1 · %2").arg(player.name, teamName(player.teamId));
-        m_firstBox->addItem(label, player.id);
-        m_secondBox->addItem(label, player.id);
-    }
-    if (m_secondBox->count() > 1) {
-        m_secondBox->setCurrentIndex(1);
-    }
 
     auto* compareButton = new QPushButton(QStringLiteral("Сравнить"), card);
     compareButton->setObjectName("secondaryButton");
@@ -107,6 +95,34 @@ ComparePage::ComparePage(const std::vector<Team>& teams,
             this, &ComparePage::refreshComparison);
     connect(m_secondBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ComparePage::refreshComparison);
+
+    setData(teams, players);
+}
+
+void ComparePage::setData(const std::vector<Team>& teams, const std::vector<Player>& players) {
+    m_teamNames.clear();
+    for (const Team& team : teams) {
+        m_teamNames.insert({team.id, team.name});
+    }
+    m_scout.setPlayers(players);
+
+    {
+        const QSignalBlocker firstBlocker(m_firstBox);
+        const QSignalBlocker secondBlocker(m_secondBox);
+        m_firstBox->clear();
+        m_secondBox->clear();
+        for (const Player& player : players) {
+            const QString label = QStringLiteral("%1 · %2").arg(player.name, teamName(player.teamId));
+            m_firstBox->addItem(label, player.id);
+            m_secondBox->addItem(label, player.id);
+        }
+        if (m_firstBox->count() > 0) {
+            m_firstBox->setCurrentIndex(0);
+        }
+        if (m_secondBox->count() > 1) {
+            m_secondBox->setCurrentIndex(1);
+        }
+    }
 
     refreshComparison();
 }

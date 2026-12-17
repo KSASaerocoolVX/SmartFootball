@@ -22,6 +22,9 @@ public:
                 const std::vector<Player>& players,
                 QWidget* parent = nullptr);
 
+    // Полностью обновляет список игроков и клубов для сравнения.
+    void setData(const std::vector<Team>& teams, const std::vector<Player>& players);
+
 private slots:
     void refreshComparison();
 
