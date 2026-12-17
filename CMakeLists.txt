@@ -44,6 +44,8 @@ add_executable(smartfootball
     src/ui/LeaguePage.cpp
     src/ui/ScoutingPage.h
     src/ui/ScoutingPage.cpp
+    src/ui/ShortlistPage.h
+    src/ui/ShortlistPage.cpp
     src/ui/FmStyle.h
     src/ui/FmStyle.cpp
     src/ui/PlayerProfileWidget.h

@@ -109,11 +109,23 @@ PlayerProfilePage::PlayerProfilePage(QWidget* parent) : QWidget(parent) {
     m_favoriteButton->setCursor(Qt::PointingHandCursor);
     connect(m_favoriteButton, &QPushButton::clicked, this, [this]() { emit favoriteToggled(m_playerId); });
 
+    m_compareButton = new QPushButton("Сравнить…", header);
+    m_compareButton->setObjectName("accentButton");
+    m_compareButton->setCursor(Qt::PointingHandCursor);
+    connect(m_compareButton, &QPushButton::clicked, this, [this]() { emit compareRequested(m_playerId); });
+
+    auto* actionsColumn = new QVBoxLayout();
+    actionsColumn->setSpacing(8);
+    actionsColumn->addStretch(1);
+    actionsColumn->addWidget(m_favoriteButton);
+    actionsColumn->addWidget(m_compareButton);
+    actionsColumn->addStretch(1);
+
     headerRow->addWidget(m_portraitLabel);
     headerRow->addLayout(idColumn, 1);
     headerRow->addWidget(buildMetricBox("РЕЙТИНГ", m_ratingLabel, 122, header));
     headerRow->addWidget(buildMetricBox("СТОИМОСТЬ", m_valueLabel, 134, header));
-    headerRow->addWidget(m_favoriteButton);
+    headerRow->addLayout(actionsColumn);
     layout->addWidget(header);
 
     // --- Три колонки: радар | статистика сезона | скаутский отчёт ---
@@ -200,6 +212,7 @@ void PlayerProfilePage::setPlayer(const Player* player, const QString& clubName)
     m_currentPosition = player ? player->position : QString();
     m_analytics->setPlayers(player);
     m_favoriteButton->setEnabled(player != nullptr);
+    m_compareButton->setEnabled(player != nullptr);
     m_saveButton->setEnabled(player != nullptr);
     m_ratingSpin->setEnabled(player != nullptr);
     m_valueSpin->setEnabled(player != nullptr);

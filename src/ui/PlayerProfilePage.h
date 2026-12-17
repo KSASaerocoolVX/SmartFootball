@@ -31,6 +31,7 @@ public:
 
 signals:
     void favoriteToggled(unsigned int playerId);
+    void compareRequested(unsigned int playerId);
     void valuationSaved(unsigned int playerId, double rating, double marketValueM, const QString& note);
 
 private:
@@ -45,6 +46,7 @@ private:
     QLabel* m_ratingLabel = nullptr;
     QLabel* m_valueLabel = nullptr;
     QPushButton* m_favoriteButton = nullptr;
+    QPushButton* m_compareButton = nullptr;
 
     FmAnalyticsWidget* m_analytics = nullptr;
     std::array<QLabel*, 9> m_statValues{};

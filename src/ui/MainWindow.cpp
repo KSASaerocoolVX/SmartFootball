@@ -8,8 +8,8 @@
 #include "ui/PlayerProfilePage.h"
 #include "ui/PlayerProfileWidget.h"
 #include "ui/ScoutingPage.h"
+#include "ui/ShortlistPage.h"
 
-#include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDir>
@@ -17,14 +17,12 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMetaType>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStackedWidget>
-#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <vector>
@@ -38,12 +36,6 @@ QString leagueDisplayLabel(const QString& key) {
     if (k == QStringLiteral("bundesliga")) return QStringLiteral("Bundesliga");
     if (k == QStringLiteral("seriea")) return QStringLiteral("Serie A");
     return key;
-}
-
-QTableWidgetItem* shortlistItem(const QString& text, Qt::Alignment align = Qt::AlignCenter) {
-    auto* item = new QTableWidgetItem(text);
-    item->setTextAlignment(align | Qt::AlignVCenter);
-    return item;
 }
 
 }  // namespace
@@ -104,6 +96,7 @@ void MainWindow::setupUi() {
     m_profilePage = new PlayerProfilePage(m_pages);
     QWidget* scoutingArea = createScoutingArea(teams, players);
     m_comparePage = new ComparePage(teams, players, m_pages);
+    m_shortlistPage = new ShortlistPage(teams, players, m_pages);
 
     struct NavSection {
         QString label;
@@ -114,7 +107,7 @@ void MainWindow::setupUi() {
         {"Scouting", scoutingArea},
         {"Player Profile", m_profilePage},
         {"Compare", m_comparePage},
-        {"Shortlist", createShortlistPage()}
+        {"Shortlist", m_shortlistPage}
     };
 
     for (int i = 0; i < static_cast<int>(sections.size()); ++i) {
@@ -126,6 +119,9 @@ void MainWindow::setupUi() {
         railVBox->addWidget(btn);
         if (i == 0) {
             btn->setChecked(true);
+        }
+        if (i == PageShortlist) {
+            m_shortlistNavButton = btn;  // в подписи показываем число игроков шорт-листа
         }
 
         m_pages->addWidget(sections[i].page);
@@ -145,6 +141,15 @@ void MainWindow::setupUi() {
     });
     connect(m_profilePage, &PlayerProfilePage::favoriteToggled, this, &MainWindow::toggleFavorite);
     connect(m_profilePage, &PlayerProfilePage::valuationSaved, this, &MainWindow::saveValuation);
+    connect(m_profilePage, &PlayerProfilePage::compareRequested, this, &MainWindow::comparePlayer);
+
+    // Compare просит портреты сравниваемых игроков, Shortlist открывает профиль и убирает ★.
+    connect(m_comparePage, &ComparePage::portraitRequested, m_fetcher, &LiveFeedFetcher::requestPortrait);
+    connect(m_shortlistPage, &ShortlistPage::playerActivated, this, [this](unsigned int playerId) {
+        selectPlayer(playerId);
+        openPage(PageProfile);
+    });
+    connect(m_shortlistPage, &ShortlistPage::favoriteToggled, this, &MainWindow::toggleFavorite);
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     connect(m_navGroup, &QButtonGroup::idClicked, m_pages, &QStackedWidget::setCurrentIndex);
@@ -240,12 +245,13 @@ void MainWindow::setupUi() {
     });
 
     connect(m_fetcher, &LiveFeedFetcher::portraitReady, this, [this](unsigned int photoCode, const QString& filePath) {
-        const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
-        if (!player || player->photoCode != photoCode) {
+        const QPixmap pix(filePath);
+        if (pix.isNull()) {
             return;
         }
-        const QPixmap pix(filePath);
-        if (!pix.isNull()) {
+        m_comparePage->setPortrait(photoCode, pix);
+        const Player* player = m_repository.findPlayerById(m_selectedPlayerId);
+        if (player && player->photoCode == photoCode) {
             m_quickInspect->setPortrait(pix);
             m_profilePage->setPortrait(pix);
         }
@@ -296,13 +302,22 @@ QWidget* MainWindow::createScoutingArea(const std::vector<Team>& teams, const st
     m_openProfileButton = new QPushButton("Открыть полный профиль", area);
     m_openProfileButton->setObjectName("accentButton");
     m_openProfileButton->setCursor(Qt::PointingHandCursor);
+    m_compareButton = new QPushButton("Сравнить…", area);
+    m_compareButton->setObjectName("secondaryButton");
+    m_compareButton->setCursor(Qt::PointingHandCursor);
+
+    auto* buttonRow = new QHBoxLayout();
+    buttonRow->setSpacing(8);
+    buttonRow->addWidget(m_openProfileButton, 1);
+    buttonRow->addWidget(m_compareButton);
     inspectColumn->addWidget(m_quickInspect, 1);
-    inspectColumn->addWidget(m_openProfileButton);
+    inspectColumn->addLayout(buttonRow);
     row->addLayout(inspectColumn);
 
     connect(m_scoutingPage, &ScoutingPage::playerSelected, this, &MainWindow::selectPlayer);
     connect(m_quickInspect, &PlayerProfileWidget::favoriteToggled, this, &MainWindow::toggleFavorite);
     connect(m_openProfileButton, &QPushButton::clicked, this, [this]() { openPage(PageProfile); });
+    connect(m_compareButton, &QPushButton::clicked, this, [this]() { comparePlayer(m_selectedPlayerId); });
     return area;
 }
 
@@ -311,48 +326,12 @@ void MainWindow::selectPlayer(unsigned int playerId) {
     refreshPlayerViews();
 }
 
-QWidget* MainWindow::createShortlistPage() {
-    auto* page = new QWidget(m_pages);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(20, 18, 20, 18);
-
-    auto* card = new QFrame(page);
-    card->setObjectName("card");
-    auto* cardLayout = new QVBoxLayout(card);
-    cardLayout->setContentsMargins(22, 20, 22, 20);
-    cardLayout->setSpacing(10);
-
-    auto* title = new QLabel(QStringLiteral("Shortlist"), card);
-    title->setObjectName("pageTitle");
-    m_shortlistHint = new QLabel(card);
-    m_shortlistHint->setObjectName("pageBody");
-
-    m_shortlistTable = new QTableWidget(0, 6, card);
-    m_shortlistTable->setHorizontalHeaderLabels(
-        {QStringLiteral("Игрок"), QStringLiteral("Клуб"), QStringLiteral("Поз."),
-         QStringLiteral("Рейтинг"), QStringLiteral("Стоимость"), QStringLiteral("Заметка")});
-    m_shortlistTable->verticalHeader()->setVisible(false);
-    m_shortlistTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_shortlistTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_shortlistTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_shortlistTable->setAlternatingRowColors(true);
-    m_shortlistTable->setShowGrid(false);
-    m_shortlistTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_shortlistTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
-
-    connect(m_shortlistTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        const QTableWidgetItem* item = m_shortlistTable->item(row, 0);
-        if (item != nullptr) {
-            selectPlayer(item->data(Qt::UserRole).toUInt());
-            openPage(PageProfile);
-        }
-    });
-
-    cardLayout->addWidget(title);
-    cardLayout->addWidget(m_shortlistHint);
-    cardLayout->addWidget(m_shortlistTable, 1);
-    layout->addWidget(card, 1);
-    return page;
+void MainWindow::comparePlayer(unsigned int playerId) {
+    if (m_repository.findPlayerById(playerId) == nullptr) {
+        return;
+    }
+    m_comparePage->comparePlayer(playerId);
+    openPage(PageCompare);
 }
 
 void MainWindow::toggleFavorite(unsigned int playerId) {
@@ -386,6 +365,7 @@ void MainWindow::refreshPlayerViews() {
 
     m_quickInspect->setPlayer(player, club);
     m_openProfileButton->setEnabled(player != nullptr);
+    m_compareButton->setEnabled(player != nullptr);
     m_profilePage->setPlayer(player, club);
 
     if (player && m_fetcher) {
@@ -399,33 +379,8 @@ void MainWindow::refreshPlayerViews() {
 }
 
 void MainWindow::refreshShortlist() {
-    if (!m_shortlistTable) {
-        return;
-    }
-    std::vector<Player> favs;
-    for (const Player& player : m_repository.players()) {
-        if (player.isFavorite) {
-            favs.push_back(player);
-        }
-    }
-
-    m_shortlistTable->setRowCount(static_cast<int>(favs.size()));
-    for (int row = 0; row < static_cast<int>(favs.size()); ++row) {
-        const Player& player = favs[row];
-        auto* nameItem = shortlistItem(player.displayFullName(), Qt::AlignLeft);
-        nameItem->setData(Qt::UserRole, player.id);
-
-        m_shortlistTable->setItem(row, 0, nameItem);
-        m_shortlistTable->setItem(row, 1, shortlistItem(teamName(player.teamId), Qt::AlignLeft));
-        m_shortlistTable->setItem(row, 2, shortlistItem(player.position));
-        m_shortlistTable->setItem(row, 3, shortlistItem(QString::number(player.rating, 'f', 2)));
-        m_shortlistTable->setItem(row, 4, shortlistItem(player.formattedMarketValue()));
-        m_shortlistTable->setItem(row, 5, shortlistItem(player.scoutNote.isEmpty() ? QStringLiteral("—") : player.scoutNote, Qt::AlignLeft));
-    }
-
-    m_shortlistHint->setText(favs.empty()
-        ? QStringLiteral("Список избранного пуст. Отметьте звёздочку в карточке игрока.")
-        : QStringLiteral("В шорт-листе игроков: %1. Двойной клик открывает полный профиль.").arg(static_cast<int>(favs.size())));
+    m_shortlistPage->setData(m_repository.teams(), m_repository.players());
+    m_shortlistNavButton->setText(QString("Shortlist (%1)").arg(m_repository.favoriteCount()));
 }
 
 QString MainWindow::teamName(unsigned int teamId) const {
@@ -557,6 +512,13 @@ void MainWindow::applyTheme() {
         "QLabel#portraitBox { background-color: #14121f; border: 1px solid #312c4a; border-radius: 8px; color: #64748b; font-weight: bold; }"
         "QDoubleSpinBox, QPlainTextEdit { background-color: #14121f; border: 1px solid #312c4a; border-radius: 5px; padding: 5px 8px; color: #e2e8f0; }"
         "QDoubleSpinBox:focus, QPlainTextEdit:focus { border: 1px solid #a78bfa; }"
+        // Week 4: Compare (игрок A — голубой, игрок B — жёлтый)
+        "QLabel#portraitA { background-color: #14121f; border: 2px solid #38bdf8; border-radius: 6px; color: #38bdf8; font-weight: bold; }"
+        "QLabel#portraitB { background-color: #14121f; border: 2px solid #f59e0b; border-radius: 6px; color: #f59e0b; font-weight: bold; }"
+        "QLabel#playerATag { color: #38bdf8; font-weight: bold; }"
+        "QLabel#playerBTag { color: #f59e0b; font-weight: bold; }"
+        "QLabel#compareName { color: #f8fafc; font-size: 10.5pt; font-weight: bold; }"
+        "QLabel#vsPill { background-color: #2b2542; color: #e2e8f0; border-radius: 13px; font-weight: bold; }"
         "QScrollBar:vertical { background: #1b1829; width: 10px; margin: 0px; }"
         "QScrollBar::handle:vertical { background: #3b2f63; border-radius: 4px; min-height: 24px; }"
         "QScrollBar::handle:vertical:hover { background: #a78bfa; }"
