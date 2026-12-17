@@ -2,8 +2,6 @@
 
 #include "model/LeagueRepository.h"
 
-#include <QString>
-
 // Чтение и запись базы XML
 class DatabaseManager {
 public:

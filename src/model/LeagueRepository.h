@@ -3,7 +3,6 @@
 #include "model/Player.h"
 #include "model/Team.h"
 
-#include <QString>
 #include <vector>
 
 enum class PlayerSortField {

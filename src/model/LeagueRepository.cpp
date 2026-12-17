@@ -1,10 +1,7 @@
 #include "model/LeagueRepository.h"
 
 #include <algorithm>
-#include <iterator>
-#include <numeric>
 #include <set>
-#include <utility>
 
 void LeagueRepository::setLeagueName(const QString& name) {
     const QString trimmed = name.trimmed();
@@ -65,7 +62,7 @@ const Team* LeagueRepository::findTeamById(unsigned int teamId) const {
 }
 
 Team* LeagueRepository::findTeamById(unsigned int teamId) {
-    return const_cast<Team*>(std::as_const(*this).findTeamById(teamId));
+    return const_cast<Team*>(static_cast<const LeagueRepository*>(this)->findTeamById(teamId));
 }
 
 const Team* LeagueRepository::findTeamByShortName(const QString& shortName) const {
@@ -81,10 +78,7 @@ const Team* LeagueRepository::findTeamByShortName(const QString& shortName) cons
 std::vector<Team> LeagueRepository::sortedTeamsByPosition() const {
     std::vector<Team> sorted = m_teams;
     std::sort(sorted.begin(), sorted.end(), [](const Team& a, const Team& b) {
-        if (a.leaguePosition != b.leaguePosition) {
-            return a.leaguePosition < b.leaguePosition;
-        }
-        return a.id < b.id;
+        return a.leaguePosition != b.leaguePosition ? a.leaguePosition < b.leaguePosition : a.id < b.id;
     });
     return sorted;
 }
@@ -96,7 +90,7 @@ const Player* LeagueRepository::findPlayerById(unsigned int playerId) const {
 }
 
 Player* LeagueRepository::findPlayerById(unsigned int playerId) {
-    return const_cast<Player*>(std::as_const(*this).findPlayerById(playerId));
+    return const_cast<Player*>(static_cast<const LeagueRepository*>(this)->findPlayerById(playerId));
 }
 
 const Player* LeagueRepository::findPlayerByName(const QString& query) const {
@@ -105,8 +99,7 @@ const Player* LeagueRepository::findPlayerByName(const QString& query) const {
         return nullptr;
     }
     auto it = std::find_if(m_players.cbegin(), m_players.cend(), [&needle](const Player& p) {
-        return p.name.contains(needle, Qt::CaseInsensitive) ||
-               p.fullName.contains(needle, Qt::CaseInsensitive);
+        return p.name.contains(needle, Qt::CaseInsensitive) || p.fullName.contains(needle, Qt::CaseInsensitive);
     });
     return (it != m_players.cend()) ? &(*it) : nullptr;
 }
@@ -116,30 +109,28 @@ std::vector<Player> LeagueRepository::filteredPlayers() const {
     const QString pos = m_filter.position.trimmed().toUpper();
     const QString q = m_filter.searchQuery.trimmed();
 
-    // Отбор игроков через STL
-    std::copy_if(m_players.cbegin(), m_players.cend(), std::back_inserter(result),
-                 [this, &pos, &q](const Player& p) {
-                     if (m_filter.teamId > 0 && p.teamId != m_filter.teamId) {
-                         return false;
-                     }
-                     if (!pos.isEmpty() && p.position.toUpper() != pos) {
-                         return false;
-                     }
-                     if (m_filter.favoritesOnly && !p.isFavorite) {
-                         return false;
-                     }
-                     if (!q.isEmpty()) {
-                         const Team* t = findTeamById(p.teamId);
-                         const bool nameMatch = p.name.contains(q, Qt::CaseInsensitive) ||
-                                                p.fullName.contains(q, Qt::CaseInsensitive);
-                         const bool clubMatch = t && (t->name.contains(q, Qt::CaseInsensitive) ||
-                                                      t->shortName.contains(q, Qt::CaseInsensitive));
-                         if (!nameMatch && !clubMatch) {
-                             return false;
-                         }
-                     }
-                     return true;
-                 });
+    for (const Player& p : m_players) {
+        if (m_filter.teamId > 0 && p.teamId != m_filter.teamId) {
+            continue;
+        }
+        if (!pos.isEmpty() && p.position.toUpper() != pos) {
+            continue;
+        }
+        if (m_filter.favoritesOnly && !p.isFavorite) {
+            continue;
+        }
+        if (!q.isEmpty()) {
+            const Team* t = findTeamById(p.teamId);
+            const bool nameMatch = p.name.contains(q, Qt::CaseInsensitive) ||
+                                   p.fullName.contains(q, Qt::CaseInsensitive);
+            const bool clubMatch = t && (t->name.contains(q, Qt::CaseInsensitive) ||
+                                         t->shortName.contains(q, Qt::CaseInsensitive));
+            if (!nameMatch && !clubMatch) {
+                continue;
+            }
+        }
+        result.push_back(p);
+    }
     return result;
 }
 
@@ -148,31 +139,16 @@ std::vector<Player> LeagueRepository::filteredAndSortedPlayers() const {
     std::sort(result.begin(), result.end(), [this](const Player& a, const Player& b) {
         switch (m_sortField) {
             case PlayerSortField::MarketValueDesc:
-                if (a.marketValueM != b.marketValueM) {
-                    return a.marketValueM > b.marketValueM;
-                }
-                return a.rating > b.rating;
+                return a.marketValueM != b.marketValueM ? a.marketValueM > b.marketValueM : a.rating > b.rating;
             case PlayerSortField::GoalsDesc:
-                if (a.goals != b.goals) {
-                    return a.goals > b.goals;
-                }
-                return a.rating > b.rating;
+                return a.goals != b.goals ? a.goals > b.goals : a.rating > b.rating;
             case PlayerSortField::AssistsDesc:
-                if (a.assists != b.assists) {
-                    return a.assists > b.assists;
-                }
-                return a.rating > b.rating;
+                return a.assists != b.assists ? a.assists > b.assists : a.rating > b.rating;
             case PlayerSortField::XgDesc:
-                if (a.xG != b.xG) {
-                    return a.xG > b.xG;
-                }
-                return a.rating > b.rating;
+                return a.xG != b.xG ? a.xG > b.xG : a.rating > b.rating;
             case PlayerSortField::RatingDesc:
             default:
-                if (a.rating != b.rating) {
-                    return a.rating > b.rating;
-                }
-                return a.marketValueM > b.marketValueM;
+                return a.rating != b.rating ? a.rating > b.rating : a.marketValueM > b.marketValueM;
         }
     });
     return result;
@@ -202,58 +178,46 @@ bool LeagueRepository::updatePlayerValuation(unsigned int playerId,
 }
 
 int LeagueRepository::playerCountForTeam(unsigned int teamId) const {
-    return static_cast<int>(std::count_if(
-        m_players.cbegin(), m_players.cend(),
-        [teamId](const Player& p) { return teamId == 0 || p.teamId == teamId; }));
+    return static_cast<int>(std::count_if(m_players.cbegin(), m_players.cend(),
+                                          [teamId](const Player& p) { return teamId == 0 || p.teamId == teamId; }));
 }
 
 int LeagueRepository::favoriteCount() const {
-    return static_cast<int>(std::count_if(
-        m_players.cbegin(), m_players.cend(),
-        [](const Player& p) { return p.isFavorite; }));
+    return static_cast<int>(std::count_if(m_players.cbegin(), m_players.cend(),
+                                          [](const Player& p) { return p.isFavorite; }));
 }
 
 double LeagueRepository::totalSquadMarketValue(unsigned int teamId) const {
-    return std::accumulate(
-        m_players.cbegin(), m_players.cend(), 0.0,
-        [teamId](double acc, const Player& p) {
-            if (teamId > 0 && p.teamId != teamId) {
-                return acc;
-            }
-            return acc + p.marketValueM;
-        });
+    double total = 0.0;
+    for (const Player& p : m_players) {
+        if (teamId == 0 || p.teamId == teamId) {
+            total += p.marketValueM;
+        }
+    }
+    return total;
 }
 
 double LeagueRepository::averageRating(unsigned int teamId) const {
     int count = 0;
-    const double sum = std::accumulate(
-        m_players.cbegin(), m_players.cend(), 0.0,
-        [teamId, &count](double acc, const Player& p) {
-            if (teamId > 0 && p.teamId != teamId) {
-                return acc;
-            }
+    double sum = 0.0;
+    for (const Player& p : m_players) {
+        if (teamId == 0 || p.teamId == teamId) {
+            sum += p.rating;
             ++count;
-            return acc + p.rating;
-        });
+        }
+    }
     return count > 0 ? (sum / count) : 0.0;
 }
 
 const Player* LeagueRepository::topScorer(unsigned int teamId) const {
-    std::vector<const Player*> subset;
+    const Player* best = nullptr;
     for (const Player& p : m_players) {
-        if (teamId == 0 || p.teamId == teamId) {
-            subset.push_back(&p);
+        if (teamId != 0 && p.teamId != teamId) {
+            continue;
+        }
+        if (!best || p.goals > best->goals || (p.goals == best->goals && p.rating > best->rating)) {
+            best = &p;
         }
     }
-    if (subset.empty()) {
-        return nullptr;
-    }
-    auto it = std::max_element(subset.cbegin(), subset.cend(),
-                               [](const Player* a, const Player* b) {
-                                   if (a->goals != b->goals) {
-                                       return a->goals < b->goals;
-                                   }
-                                   return a->rating < b->rating;
-                               });
-    return *it;
+    return best;
 }

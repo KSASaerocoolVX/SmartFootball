@@ -7,6 +7,7 @@
       "leagueFeedUrl": "https://fantasy.premierleague.com/api/bootstrap-static/",
       "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings",
       "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/statistics",
+      "espnRosterUrlTemplate": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/%1/roster",
       "transfermarktComp": "GB1",
       "badgeUrlTemplate": "https://resources.premierleague.com/premierleague/badges/70/t%1.png",
       "portraitUrlTemplate": "https://resources.premierleague.com/premierleague25/photos/players/110x140/%1.png",
@@ -16,18 +17,21 @@
       "leagueName": "La Liga",
       "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/esp.1/standings",
       "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/statistics",
+      "espnRosterUrlTemplate": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/teams/%1/roster",
       "transfermarktComp": "ES1"
     },
     "bundesliga": {
       "leagueName": "Bundesliga",
       "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/ger.1/standings",
       "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/statistics",
+      "espnRosterUrlTemplate": "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/teams/%1/roster",
       "transfermarktComp": "L1"
     },
     "seriea": {
       "leagueName": "Serie A",
       "espnStandingsUrl": "https://site.api.espn.com/apis/v2/sports/soccer/ita.1/standings",
       "espnStatsUrl": "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/statistics",
+      "espnRosterUrlTemplate": "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/teams/%1/roster",
       "transfermarktComp": "IT1"
     }
   }

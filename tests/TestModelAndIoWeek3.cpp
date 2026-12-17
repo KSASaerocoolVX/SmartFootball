@@ -2,9 +2,6 @@
 #include "io/LiveFeedFetcher.h"
 #include "model/LeagueRepository.h"
 
-#include <QDir>
-#include <QFile>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -242,6 +239,7 @@ void TestWeek3ModelIo::mergesEspnStandingsStatisticsAndTransfermarktValues() {
     QVERIFY(fetcher.selectLeague(QStringLiteral("laliga"), &err));
     QCOMPARE(fetcher.endpoints().transfermarktComp, QStringLiteral("ES1"));
     QVERIFY(fetcher.endpoints().espnStandingsUrl.contains(QStringLiteral("esp.1")));
+    QVERIFY(fetcher.endpoints().espnRosterUrlTemplate.contains(QStringLiteral("esp.1/teams/%1/roster")));
     QVERIFY(!fetcher.selectLeague(QStringLiteral("unknown_league"), &err));
     QVERIFY(fetcher.selectLeague(QStringLiteral("epl"), &err));
 
@@ -279,11 +277,14 @@ void TestWeek3ModelIo::mergesEspnStandingsStatisticsAndTransfermarktValues() {
     QCOMPARE(players[2].goals, static_cast<unsigned short>(0));
 
     const QByteArray tmSquad = R"json({"players":[
-        {"id":"418560","name":"Erling Haaland","position":"Centre-Forward","marketValue":200000000},
+        {"id":"418560","name":"Erling Haaland","imageUrl":"https://img.a.transfermarkt.technology/portrait/big/418560-1.jpg","position":"Centre-Forward","marketValue":200000000},
         {"id":"999999","name":"Youth GK","position":"Goalkeeper","marketValue":null}
     ]})json";
-    QCOMPARE(LiveFeedFetcher::mergeTransfermarktSquad(tmSquad, 2, players), 1);
+    QHash<unsigned int, QString> portraitUrls;
+    QCOMPARE(LiveFeedFetcher::mergeTransfermarktSquad(tmSquad, 2, players, &portraitUrls), 1);
     QCOMPARE(players[0].marketValueM, 200.0);
+    QCOMPARE(players[0].photoCode, 418560u);
+    QVERIFY(portraitUrls.value(418560u).contains(QStringLiteral("418560")));
 
     std::vector<Player> tmBuilt;
     QCOMPARE(LiveFeedFetcher::mergeTransfermarktSquad(tmSquad, 1, tmBuilt), 2);
@@ -294,6 +295,34 @@ void TestWeek3ModelIo::mergesEspnStandingsStatisticsAndTransfermarktValues() {
         {"id":"418560","name":"Erling Haaland","marketValue":220000000}
     ]})json";
     QCOMPARE(LiveFeedFetcher::parseTransfermarktPrice(tmSearch, QStringLiteral("Erling Haaland")), 220.0);
+
+    // Проверка разбора полного состава клуба из ESPN Roster (включая правило GK -> 0 голов)
+    const QByteArray espnRosterJson = R"json({"athletes":[
+        {"id":"134283","lastName":"Courtois","displayName":"Thibaut Courtois","position":{"abbreviation":"G","name":"Goalkeeper"},
+         "statistics":{"splits":{"categories":[{"stats":[
+             {"name":"appearances","value":12},{"name":"subIns","value":0},{"name":"totalGoals","value":1},{"name":"saves","value":32}
+         ]}]}}},
+        {"id":"235818","lastName":"Valverde","displayName":"Federico Valverde","position":{"abbreviation":"M","name":"Midfielder"},
+         "statistics":{"splits":{"categories":[{"stats":[
+             {"name":"appearances","value":16},{"name":"subIns","value":1},{"name":"yellowCards","value":2},
+             {"name":"goalAssists","value":3},{"name":"totalShots","value":18},{"name":"shotsOnTarget","value":4},{"name":"totalGoals","value":5}
+         ]}]}}},
+        {"id":"300001","lastName":"Mbappé","displayName":"Kylian Mbappé","position":{"abbreviation":"F","name":"Forward"},
+         "statistics":{"splits":{"categories":[{"stats":[
+             {"name":"appearances","value":15},{"name":"subIns","value":0},{"name":"totalGoals","value":11},{"name":"goalAssists","value":2}
+         ]}]}}}
+    ]})json";
+    std::vector<Player> espnRosterPlayers;
+    QCOMPARE(LiveFeedFetcher::mergeEspnRoster(espnRosterJson, 1, espnRosterPlayers), 3);
+    QCOMPARE(espnRosterPlayers[0].fullName, QStringLiteral("Federico Valverde"));
+    QCOMPARE(espnRosterPlayers[0].position, QStringLiteral("MID"));
+    QCOMPARE(espnRosterPlayers[0].goals, static_cast<unsigned short>(5));
+    QCOMPARE(espnRosterPlayers[0].assists, static_cast<unsigned short>(3));
+    QCOMPARE(espnRosterPlayers[0].yellowCards, 2);
+    QVERIFY(espnRosterPlayers[0].minutes > 1000);
+    QCOMPARE(espnRosterPlayers[1].position, QStringLiteral("FWD"));
+    QCOMPARE(espnRosterPlayers[2].position, QStringLiteral("GK"));
+    QCOMPARE(espnRosterPlayers[2].goals, static_cast<unsigned short>(0));
 }
 
 QTEST_GUILESS_MAIN(TestWeek3ModelIo)
